@@ -136,7 +136,14 @@ Chaque téléphone Android visite `http://<ip-du-poste>:5000/blindify.apk` (ou `
 
 **Mise à jour intégrée** (retour utilisateur 2026-10-17 — passer par le navigateur empilait les APK dans « Téléchargements ») : depuis la 1.0.11, le bouton « Mettre à jour » (bandeau, réglages, écran de connexion) télécharge l'APK dans le cache privé de l'app, toujours sous le même nom (`services/apk_update.dart`, avancement affiché), puis ouvre directement l'installeur Android via `open_filex` (son `FileProvider`). Le fichier est supprimé au démarrage suivant. Permission `REQUEST_INSTALL_PACKAGES` dans le manifeste : la première fois, Android demande d'autoriser Blindify à installer des applis ; la confirmation « Mettre à jour » reste obligatoire à chaque fois. Les permissions médias qu'ajoute `open_filex` sont retirées (`tools:node="remove"`). En cas d'échec, repli automatique sur le navigateur (ancien fonctionnement). Les téléphones encore en 1.0.10 ou avant passent une dernière fois par le navigateur pour installer la 1.0.11.
 
-Pas de solution équivalente pour iPhone sans compte Apple Developer/Xcode — voir point 9 du retour playtest 2026-08-24 (mémoire) pour la piste web (`flutter build web`, PWA via Safari).
+### Jouer depuis un iPhone (version web, `/play`)
+
+Pas d'app installable sans compte Apple Developer/Xcode : les iPhone jouent dans Safari, avec la version web de l'app servie par le backend (`Play:StaticPath`).
+
+- **Rejoindre** (2026-12-14) : la TV affiche au lobby un second QR « iPhone », simple lien `http://<pi>:5000/play/?code=XXXXX` à scanner avec l'appareil photo. L'app se connecte au serveur qui a fourni la page et pré-remplit le code ; il ne reste que le pseudo. Un même lien n'est pris en compte qu'une fois, pour qu'un onglet rechargé revienne dans la partie (`services/version_web.dart`, `GameConnection._lireCodeDuLien`). QR masqué si le host est ouvert en `localhost`.
+- **Sans Internet** : moteur d'affichage (`--no-web-resources-cdn`) et polices (`app/assets/google_fonts`, `app/assets/fonts`) sont servis par le Pi. Un caractère absent de ces polices (emoji dans un pseudo) reste illisible hors ligne.
+- **Limites de Safari en `http://`** : pas de caméra (scan masqué sur le web), pas d'anti-veille garanti (régler le verrouillage automatique sur « Jamais »), pas de vibration.
+- **Build** : `cd app && .\scripts\build_web.ps1`, puis copie de `app/build/web` sur le Pi à chaque déploiement de l'app (voir le skill `blindify-deploy`).
 
 ## 3. Pipeline de préparation des données
 

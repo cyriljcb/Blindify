@@ -37,7 +37,7 @@ class LeaderboardOverlay extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const Text('📊', style: TextStyle(fontSize: 22)),
+                      const Icon(Icons.leaderboard_rounded, size: 24, color: BlindifyColors.mustard),
                       const SizedBox(width: 8),
                       Expanded(child: Text('Tableau général', style: Theme.of(context).textTheme.headlineSmall)),
                     ],

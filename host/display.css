@@ -1052,3 +1052,20 @@ body.en-pause .screen--bonus-stake * { animation-play-state: paused !important; 
 /* Joueurs du lobby côte à côte : en colonne, ils sortaient de l'écran d'une TV dès le troisième (et leur
    animation d'arrivée avec). */
 .player-list--display { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+
+/* ----- Lobby : deux QR côte à côte, app Android et iPhone (version web) ----- */
+
+.lobby-qr { display: flex; flex-wrap: wrap; justify-content: center; gap: 2rem 5rem; }
+.lobby-qr figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 0.9rem; }
+.lobby-qr .qr-container { width: min(280px, 38vw); box-sizing: border-box; }
+#lobby-qrcode-iphone { box-shadow: 6px 6px 0 var(--coral); }
+.lobby-qr figcaption { font-family: var(--font-mono); font-size: 1.05rem; color: var(--ink-dim); }
+.lobby-qr figcaption strong {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.8rem;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--ink);
+}

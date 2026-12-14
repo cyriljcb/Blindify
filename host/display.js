@@ -12,7 +12,7 @@
 // récepteur de ~250 lignes.
 
 import { escapeHtml, lettreSerie, libelleReveal, libelleTheme, questionCible, libelleMode } from "./shared/format.js";
-import { avatarHtml, renderScoreList, renderScoreChart, renderJoinQrCode, renderTitrePanel, formeQcmSvg } from "./shared/components.js";
+import { avatarHtml, renderScoreList, renderScoreChart, renderJoinQrCode, renderPlayQrCode, renderTitrePanel, formeQcmSvg } from "./shared/components.js";
 import { iconeSvg } from "./shared/icons.js";
 import {
   animerArrivees,
@@ -671,6 +671,7 @@ function render() {
     case "lobby":
       el("lobby-code").textContent = state.gameCode ?? "";
       renderJoinQrCode(el("lobby-qrcode"), state.serverBaseUrl, state.gameCode);
+      el("lobby-qr-iphone").classList.toggle("hidden", !renderPlayQrCode(el("lobby-qrcode-iphone"), state.serverBaseUrl, state.gameCode));
       renderPlayerList(el("lobby-players"), joueursPresents());
       renderVotesLobby();
       showScreen("screen-lobby");

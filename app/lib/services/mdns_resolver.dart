@@ -1,4 +1,5 @@
 import 'package:carp_multicast_lock/carp_multicast_lock.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:multicast_dns/multicast_dns.dart';
 
 /// Résout un hostname `.local` (mDNS/Bonjour) en adresse IP concrète avant connexion.
@@ -15,6 +16,10 @@ import 'package:multicast_dns/multicast_dns.dart';
 /// mais jetée avant d'atteindre le socket applicatif — le lookup expirait toujours en
 /// silence malgré permissions et code par ailleurs corrects. No-op sur les autres OS.
 Future<String> resolveMdnsHost(String url) async {
+  // Le navigateur résout lui-même les noms, et n'a ni socket ni verrou multicast : y toucher plantait
+  // la connexion (bouton « Se connecter » sans effet, test WebKit du 2026-12-14).
+  if (kIsWeb) return url;
+
   final uri = Uri.tryParse(url);
   final host = uri?.host;
   if (uri == null || host == null || !host.toLowerCase().endsWith('.local')) {

@@ -170,11 +170,29 @@ export function renderJoinQrCode(container, serverUrl, code) {
   if (container.dataset.qrKey === key) return;
   container.dataset.qrKey = key;
 
-  const payload = JSON.stringify({ server: serverUrl, code });
+  dessinerQr(container, JSON.stringify({ server: serverUrl, code }));
+}
+
+function dessinerQr(container, contenu) {
   const qr = qrcode(0, "M");
-  qr.addData(payload);
+  qr.addData(contenu);
   qr.make();
   container.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 4, scalable: true });
+}
+
+// QR « iPhone » (2026-12-14) : un simple lien vers la version web servie par le Pi, à scanner avec
+// l'appareil photo, code déjà rempli (app/lib/services/version_web.dart:codeDepuisLien). Retourne false
+// si la page host est ouverte en « localhost » : ce lien ne mènerait nulle part depuis un téléphone.
+export function renderPlayQrCode(container, serverUrl, code) {
+  if (!container || !code || !serverUrl) return false;
+  const base = new URL(serverUrl);
+  if (["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)) return false;
+  const lien = `${base.origin}/play/?code=${encodeURIComponent(code)}`;
+  if (container.dataset.qrKey !== lien) {
+    container.dataset.qrKey = lien;
+    dessinerQr(container, lien);
+  }
+  return true;
 }
 
 // Refonte UI (lot 1) — couleur + forme par position d'option QCM, identiques sur les téléphones

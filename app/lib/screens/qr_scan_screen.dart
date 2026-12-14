@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../services/decouverte_serveur.dart';
 import '../services/game_connection.dart';
+import '../services/version_web.dart';
 import '../theme.dart';
 
 /// Scan du QR affiché sur l'écran public pendant le lobby (voir host/display.js) — payload JSON
@@ -54,7 +55,13 @@ class _QrScanScreenState extends State<QrScanScreen> {
       server = data['server'] as String?;
       code = data['code'] as String?;
     } catch (_) {
-      // QR d'une autre appli / mal formé — message ci-dessous, puis on continue de scanner.
+      // Pas du JSON : peut-être le QR « iPhone », affiché juste à côté — même serveur, même code.
+      final lien = Uri.tryParse(raw);
+      if (lien != null && lien.isScheme('http') && lien.path.startsWith('/play')) {
+        server = lien.origin;
+        code = codeDepuisLien(lien);
+      }
+      // Sinon QR d'une autre appli / mal formé — message ci-dessous, puis on continue de scanner.
     }
 
     if (server == null || code == null) {

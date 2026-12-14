@@ -22,6 +22,7 @@ description: Procédure de déploiement de Blindify sur le Raspberry Pi de produ
 | Backend (`backend/`) | `git pull` + `docker compose up -d --build` | Oui (image Docker) |
 | Host web (`host/*.js`, `*.html`, `*.css`) | `git pull` seul | Non — servi en fichiers statiques (bind-mount `./host:/host:ro`, relatif au repo) |
 | APK Android (`host/blindify.apk`, `apk_version.json`) | **PAS git** (gitignoré) — `scp` depuis le poste de dev | Oui, en LOCAL (`flutter build apk`), jamais sur le Pi |
+| Version web de l'app, iPhone (`app/build/web`, servie sous `/play`) | **PAS git** (gitignoré) — copie depuis le poste de dev | Oui, en LOCAL (`app/scripts/build_web.ps1`), à chaque déploiement de l'app |
 | `tracks.json` / `flags_resolutions.json` | Scripts `data/scripts/` uniquement, puis commit + `git pull` sur le Pi | Redémarrage du conteneur (`docker compose restart backend`) — le backend ne relit `tracks.json` qu'au démarrage et ne l'écrit jamais, voir CLAUDE.md |
 
 **Attention (audit 2026-11-10)** : `tracks.json` est versionné et le dossier de données du Pi est le repo lui-même — un `git pull` l'écrase, et bloque en conflit si un script lancé sur le Pi (cron `sync_daily`) l'a modifié entre-temps. Toujours commiter/pousser depuis un seul endroit, et vérifier que les fichiers audio des nouveaux morceaux sont présents sur le Pi avant de pousser leur entrée (sinon round muet, signalé côté host).
@@ -44,6 +45,14 @@ description: Procédure de déploiement de Blindify sur le Raspberry Pi de produ
 4. Vérifier : `curl -s http://pi.local:5000/apk_version.json` (bon numéro de version) et `curl -s -o /dev/null -w '%{http_code}\n' http://pi.local:5000/blindify.apk` (200).
 5. **Ne jamais committer** `host/blindify.apk` / `host/apk_version.json` (gitignorés — état de déploiement, pas du code source).
 6. **Ne jamais rebuild/redéployer l'APK sans que ce soit explicitement demandé** — voir mémoire `feedback_apk_rebuild` : un rebuild local qui ne part pas sur le Pi ne sert à rien.
+
+## Procédure — déployer la version web (iPhone)
+
+À faire **à chaque déploiement de l'app**, avec la même version que l'APK (oubliée jusqu'au 2026-12-14 : le Pi servait encore la 1.0.3).
+
+1. Depuis `app/` en LOCAL, sous PowerShell : `./scripts/build_web.ps1`. Ne pas lancer `flutter build web` à la main : sans les options du script, la page reste blanche sans Internet.
+2. Copier le contenu par-dessus, **sans jamais supprimer le dossier** (bind-mount) : `(cd app/build/web && tar cf - .) | ssh cyril@pi.local "tar xf - -C ~/apps/blindify/app/build/web"`.
+3. Vérifier : `curl -s http://pi.local:5000/play/version.json`.
 
 ## Piège connu — écriture atomique et bind mounts individuels (incident du 2026-09-20)
 

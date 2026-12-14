@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -36,11 +37,13 @@ class LoadingScreen extends StatelessWidget {
               ],
               // Audit 2026-11-10 : plus jamais d'attente sans issue — la reconnexion continue en
               // arrière-plan, le joueur peut choisir une autre adresse ou scanner un QR.
-              const SizedBox(height: 16),
-              TextButton(
-                onPressed: game.afficherEcranConnexion,
-                child: const Text('Choisir un autre serveur'),
-              ),
+              if (!kIsWeb) ...[
+                const SizedBox(height: 16),
+                TextButton(
+                  onPressed: game.afficherEcranConnexion,
+                  child: const Text('Choisir un autre serveur'),
+                ),
+              ],
             ],
           ),
         ),

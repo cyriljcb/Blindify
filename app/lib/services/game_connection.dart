@@ -27,6 +27,7 @@ import '../models/team.dart';
 import '../models/titre.dart';
 import '../models/vote_themes.dart';
 import 'update_checker.dart';
+import 'version_web.dart';
 
 enum AppScreen { loading, connect, join, lobby, serieIntro, round, roundEnded, bonusStake, bonusCourseIntro, bonusQuestion, bonusResult, ended }
 
@@ -46,6 +47,7 @@ const _prefsPlayerId = 'blindify_player_id';
 const _prefsServerUrl = 'blindify_server_url';
 const _prefsNom = 'blindify_nom';
 const _prefsGameCode = 'blindify_game_code';
+const _prefsDernierLien = 'dernier_lien_code';
 
 /// Jeton du joueur pour le salon en cours, sous la forme « CODE:jeton » (audit 2026-11-10) — exigé
 /// par le serveur pour reprendre ce playerId (JoinGame, reconnexion automatique).
@@ -305,6 +307,12 @@ class GameConnection extends ChangeNotifier {
     gameCode = _prefs!.getString(_prefsGameCode);
     _jeton = _jetonPersistePour(gameCode);
 
+    final adresseDePage = adresseServeurDePage;
+    if (adresseDePage != null) {
+      serverUrl = adresseDePage;
+      await _lireCodeDuLien(Uri.base);
+    }
+
     // Tentative silencieuse avec la dernière adresse connue pendant l'écran de chargement — si
     // elle échoue ou traîne trop longtemps, on retombe sur l'écran de connexion manuelle avec
     // l'adresse déjà pré-remplie (voir ConnectScreen), sans message d'erreur alarmant puisque
@@ -333,6 +341,17 @@ class GameConnection extends ChangeNotifier {
         _planifierReconnexion();
       }
     }
+  }
+
+  /// Code du QR « iPhone » : pré-remplit l'écran « rejoindre ». Un lien n'est pris en compte qu'une
+  /// fois — l'adresse garde son `?code=` quand Safari recharge l'onglet, ce qui ne doit ni interrompre
+  /// le retour automatique dans la partie en cours, ni ramener à un ancien salon.
+  Future<void> _lireCodeDuLien(Uri lien) async {
+    final code = codeDepuisLien(lien);
+    if (code == null || code == gameCode) return;
+    if (gameCode != null && code == _prefs!.getString(_prefsDernierLien)) return;
+    await _prefs!.setString(_prefsDernierLien, code);
+    pendingJoinCode = code;
   }
 
   /// Bouton « Choisir un autre serveur » de l'écran de chargement : abandonne l'attente de la

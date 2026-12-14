@@ -89,6 +89,9 @@ flutter:
   # To add assets to your application, add an assets section, like this:
   assets:
     - assets/icon/icon.png
+    # Polices embarquées (2026-12-14) : google_fonts les prend ici au lieu de les télécharger. Le nom des
+    # fichiers compte (Famille-Graisse.ttf) ; une graisse absente serait retéléchargée.
+    - assets/google_fonts/
   # assets:
   #   - images/a_dot_burr.jpeg
   #   - images/a_dot_ham.jpeg
@@ -98,6 +101,12 @@ flutter:
 
   # For details regarding adding assets from package dependencies, see
   # https://flutter.dev/to/asset-from-package
+
+  # Sans famille « Roboto » déclarée, la version web la télécharge chez Google au démarrage.
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
 
   # To add custom fonts to your application, add a fonts section here,
   # in this "flutter" section. Each entry in this list should have a

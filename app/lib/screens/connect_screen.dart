@@ -8,6 +8,7 @@ import '../services/game_connection.dart';
 import '../theme.dart';
 import '../widgets/game_card.dart';
 import 'qr_scan_screen.dart';
+import '../services/version_web.dart';
 
 class ConnectScreen extends StatefulWidget {
   const ConnectScreen({super.key});
@@ -37,6 +38,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
   @override
   Widget build(BuildContext context) {
     final game = context.watch<GameConnection>();
+    if (adresseServeurDePage case final adresse?) return _ServeurInjoignable(adresse: adresse);
 
     return Center(
       child: ConstrainedBox(
@@ -120,6 +122,47 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 ],
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Version web : l'adresse est celle de la page, il n'y a rien à saisir, scanner ni chercher. Cet écran
+/// n'apparaît que si la connexion échoue (elle est retentée en arrière-plan, voir GameConnection.init).
+class _ServeurInjoignable extends StatelessWidget {
+  const _ServeurInjoignable({required this.adresse});
+
+  final String adresse;
+
+  @override
+  Widget build(BuildContext context) {
+    final game = context.watch<GameConnection>();
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: GameCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(Icons.wifi_off_rounded, size: 44, color: BlindifyColors.mustard),
+              const SizedBox(height: 12),
+              Text('Serveur injoignable', style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 4),
+              Text(
+                'Vérifie que tu es sur le même Wi-Fi que la TV. La connexion est retentée automatiquement.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: game.connecting ? null : () => context.read<GameConnection>().connect(adresse),
+                child: game.connecting
+                    ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Réessayer'),
+              ),
+            ],
           ),
         ),
       ),

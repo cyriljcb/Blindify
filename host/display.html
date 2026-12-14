@@ -46,8 +46,17 @@
       <div class="game-code">
         Code de la partie : <span id="lobby-code"></span>
       </div>
-      <div id="lobby-qrcode" class="qr-container"></div>
-      <p class="waiting-text">Scanne le QR depuis l'app pour rejoindre sans rien taper</p>
+      <div class="lobby-qr">
+        <figure>
+          <div id="lobby-qrcode" class="qr-container"></div>
+          <figcaption><strong>Android</strong>Scanne depuis l'app Blindify</figcaption>
+        </figure>
+        <!-- Ouvre la version web (/play) avec le code déjà rempli, voir components.js:renderPlayQrCode. -->
+        <figure id="lobby-qr-iphone">
+          <div id="lobby-qrcode-iphone" class="qr-container"></div>
+          <figcaption><strong>iPhone</strong>Scanne avec l'appareil photo</figcaption>
+        </figure>
+      </div>
       <ul id="lobby-players" class="player-list player-list--display"></ul>
       <!-- Retour utilisateur (2026-10-17) — décompte en direct du vote des thèmes (jamais qui a voté quoi). -->
       <div id="lobby-votes" class="lobby-votes hidden">

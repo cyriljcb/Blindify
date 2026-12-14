@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -108,6 +109,8 @@ class _JoinScreenState extends State<JoinScreen> {
                 const SizedBox(height: 12),
                 Text(game.errorMessage!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ],
+              // Pas de scan sur le web : les navigateurs interdisent la caméra en http://.
+              if (!kIsWeb) ...[
               const SizedBox(height: 16),
               Row(children: [
                 const Expanded(child: Divider(color: BlindifyColors.borderSoft)),
@@ -130,6 +133,7 @@ class _JoinScreenState extends State<JoinScreen> {
                 icon: const Icon(Icons.qr_code_scanner_rounded),
                 label: const Text('Scanner le QR'),
               ),
+              ],
             ],
           ),
         ),
