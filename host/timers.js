@@ -43,6 +43,10 @@ export function annulerMinuteur(cle) {
   entry.onCancel?.();
 }
 
+export function estArme(cle) {
+  return registreMinuteurs.has(cle);
+}
+
 export function annulerTousLesMinuteurs() {
   for (const cle of [...registreMinuteurs.keys()]) annulerMinuteur(cle);
 }

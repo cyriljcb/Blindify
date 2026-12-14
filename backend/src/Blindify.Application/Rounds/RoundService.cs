@@ -256,18 +256,22 @@ public class RoundService(IScoringService scoring, IQcmGenerator qcmGenerator, I
         // Un joueur parti (QuitterPartie) n'est plus compté absent — voir Player.APartie.
         foreach (var player in session.Players.Where(p => !p.APartie && !repondants.Contains(p.PlayerId)))
         {
+            // Décision utilisateur (review fonctionnelle 2026-12-12) : un joueur déconnecté (délai de
+            // grâce écoulé) n'est plus pénalisé — l'absence reste tracée (stats, titres), à 0 point. La
+            // pénalité d'abstention ne vise que les joueurs présents qui choisissent de ne pas répondre.
+            var points = player.EstConnecte ? penalite : 0;
             round.Reponses.Add(new RoundAnswer
             {
                 PlayerId = player.PlayerId,
                 Timestamp = DateTimeOffset.UtcNow,
                 Reponse = "",
                 EstCorrecte = false,
-                Points = penalite,
+                Points = points,
                 PointsEnJeu = 0,
                 EstAbsent = true,
             });
 
-            AppliquerPoints(session, player.PlayerId, penalite);
+            AppliquerPoints(session, player.PlayerId, points);
         }
     }
 
@@ -320,8 +324,8 @@ public class RoundService(IScoringService scoring, IQcmGenerator qcmGenerator, I
     {
         var normaliseeReponse = answerMatcher.Normaliser(reponse);
         var normaliseAttendu = answerMatcher.Normaliser(texteAttendu);
-        return normaliseeReponse.Length > 0 && normaliseAttendu.Length > 0
-               && normaliseeReponse[0] == normaliseAttendu[0];
+        // Article de tête facultatif (« The Beatles » : T ou B) — review fonctionnelle 2026-12-12.
+        return ArticlesInitiaux.PremiereLettreCorrespond(normaliseeReponse, normaliseAttendu);
     }
 
     /// <summary>Textes acceptés comme bonne réponse pour la cible du round — plusieurs valeurs

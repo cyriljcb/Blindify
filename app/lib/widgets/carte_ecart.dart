@@ -42,10 +42,8 @@ class CarteEcart extends StatelessWidget {
             enTete ? 'EN TÊTE' : '+$ecart PTS',
             style: GoogleFonts.anton(fontSize: 34, height: 1, color: enTete ? BlindifyColors.good : BlindifyColors.mustard),
           ),
-          if (!enTete) ...[
-            const SizedBox(height: 4),
-            Text('Une bonne réponse rapide peut suffire.', style: Theme.of(context).textTheme.bodySmall),
-          ],
+          // « Une bonne réponse rapide peut suffire » retiré (review fonctionnelle 2026-12-12) :
+          // affiché même avec des milliers de points de retard.
         ],
       ),
     ).animate().fadeIn(duration: BlindifyMotion.normal).slideY(begin: 0.2, curve: BlindifyMotion.pop);

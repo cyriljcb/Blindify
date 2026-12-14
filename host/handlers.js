@@ -97,8 +97,9 @@ export function onRoundStarted(state, payload) {
 }
 
 export function onScoreUpdate(state, dto) {
-  // Mémorisé pour le graphique de fin de partie (voir RoundEnded/BonusResult) — ScoreUpdate est
-  // diffusé à chaque réponse individuelle. Capturé pour le point d'historique en attente s'il y en
+  // Mémorisé pour le graphique de fin de partie (voir RoundEnded/BonusResult) — ScoreUpdate n'est
+  // plus diffusé à chaque réponse (review fonctionnelle 2026-12-12 : il révélait l'exactitude avant
+  // le reveal), seulement au reveal et après une correction manuelle. Capturé pour le point d'historique en attente s'il y en
   // a un — RoundEnded/BonusResult sont TOUJOURS suivis d'un ScoreUpdate côté serveur (jamais
   // l'inverse, voir RoundTimerCoordinator/BonusTimerCoordinator), donc c'est ici, sur ce
   // ScoreUpdate qui suit, qu'il faut enregistrer le score à jour.
@@ -111,6 +112,9 @@ export function onScoreUpdate(state, dto) {
 
 export function onRoundEnded(state, payload) {
   state.dernierResultats = payload.resultats;
+  // Review fonctionnelle 2026-12-12 : repris par ValidateAnswerManually pour corriger CE round, même
+  // si l'enchaînement a déjà lancé le suivant.
+  state.dernierRoundIdRevele = payload.roundId ?? null;
   ajouterMorceauJoue(state, payload.trackId, payload.title, payload.artist);
   state.currentScreen = "round-ended";
   state.currentDisplayScreen = "round-ended";

@@ -175,9 +175,12 @@ public class BonusRoundService(IBonusScoringService bonusScoring, IAnswerMatcher
 
         // Un joueur parti (QuitterPartie) après avoir misé ne perd pas sa mise : il n'est plus là pour répondre.
         var partis = session.Players.Where(p => p.APartie).Select(p => p.PlayerId).ToHashSet();
+        // Décision utilisateur (review fonctionnelle 2026-12-12) : un joueur déconnecté à la fin de la
+        // question ne perd pas sa mise non plus — absence tracée à 0 point, comme en round classique.
+        var deconnectes = session.Players.Where(p => !p.EstConnecte).Select(p => p.PlayerId).ToHashSet();
         foreach (var mise in bonusRound.Mises.Where(m => !repondants.Contains(m.PlayerId) && !partis.Contains(m.PlayerId)))
         {
-            var perte = -bonusScoring.ValeurPalier(config, mise.PalierIndex);
+            var perte = deconnectes.Contains(mise.PlayerId) ? 0 : -bonusScoring.ValeurPalier(config, mise.PalierIndex);
 
             bonusRound.Reponses.Add(new BonusAnswer
             {
@@ -205,7 +208,7 @@ public class BonusRoundService(IBonusScoringService bonusScoring, IAnswerMatcher
     {
         var normaliseeReponse = answerMatcher.Normaliser(reponse);
         var normaliseAttendu = answerMatcher.Normaliser(texteAttendu);
-        return normaliseeReponse.Length > 0 && normaliseAttendu.Length > 0
-               && normaliseeReponse[0] == normaliseAttendu[0];
+        // Article de tête facultatif (« The Beatles » : T ou B) — review fonctionnelle 2026-12-12.
+        return ArticlesInitiaux.PremiereLettreCorrespond(normaliseeReponse, normaliseAttendu);
     }
 }

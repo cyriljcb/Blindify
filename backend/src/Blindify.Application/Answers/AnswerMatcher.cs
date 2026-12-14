@@ -92,12 +92,29 @@ public class AnswerMatcher : IAnswerMatcher
         // variante elle-même.
         var variantes = new[] { NormaliserPourComparaison(reponseAttendue), Normaliser(reponseAttendue) }
             .Where(v => v.Length > 0)
-            .Distinct();
+            .ToList();
 
-        return variantes.Any(attendue => DansLaTolerance(
-            normaliseeJoueur, attendue, toleranceRatio, longueurMinimalePourTolerance,
-            longueurMinimalePourToleranceFixe, toleranceFixeReponseCourte,
-            longueurMinimalePourToleranceFixeComplete, toleranceFixeReponseTresCourte));
+        // Article de tête facultatif, des deux côtés (review fonctionnelle 2026-12-12) : « Beatles »
+        // pour « The Beatles », « Rolling Stones » pour « The Rolling Stones », et l'inverse.
+        // Une comparaison passant par un texte sans article n'a droit à une faute de frappe que si le
+        // texte attendu restant est assez long : sinon « The Cure » → « cure » (4 caractères, 1 faute
+        // tolérée) acceptait « Pure », « Core »… que le nom complet refusait. Article omis ET faute
+        // de frappe sur un nom très court : exact exigé.
+        var attendues = variantes.Select(v => (Texte: v, SansArticle: false))
+            .Concat(variantes.Select(ArticlesInitiaux.Retirer).OfType<string>().Select(v => (Texte: v, SansArticle: true)))
+            .Distinct()
+            .ToList();
+        var joueurs = new[] { (Texte: normaliseeJoueur, SansArticle: false) }
+            .Concat(ArticlesInitiaux.Retirer(normaliseeJoueur) is { } sansArticle ? [(sansArticle, true)] : [])
+            .ToList();
+
+        return attendues.Any(attendue => joueurs.Any(joueur =>
+            (attendue.SansArticle || joueur.SansArticle) && attendue.Texte.Length < longueurMinimalePourToleranceFixeComplete
+                ? joueur.Texte == attendue.Texte
+                : DansLaTolerance(
+                    joueur.Texte, attendue.Texte, toleranceRatio, longueurMinimalePourTolerance,
+                    longueurMinimalePourToleranceFixe, toleranceFixeReponseCourte,
+                    longueurMinimalePourToleranceFixeComplete, toleranceFixeReponseTresCourte)));
     }
 
     private bool DansLaTolerance(

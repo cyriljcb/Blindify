@@ -93,7 +93,12 @@ class _ConnectScreenState extends State<ConnectScreen> {
                   const SizedBox(height: 8),
                   TextField(
                     controller: _urlController,
-                    decoration: const InputDecoration(labelText: 'Adresse du serveur', hintText: defaultServerUrl),
+                    decoration: const InputDecoration(
+                      labelText: 'Adresse du serveur',
+                      hintText: defaultServerUrl,
+                      // Review 2026-12-12 : http:// et :5000 sont ajoutés s'ils manquent (normaliserUrlServeur).
+                      helperText: 'Une IP suffit, ex. 192.168.1.20',
+                    ),
                     keyboardType: TextInputType.url,
                     onSubmitted: (_) => context.read<GameConnection>().connect(_urlController.text),
                   ),

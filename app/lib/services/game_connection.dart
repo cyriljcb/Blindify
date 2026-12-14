@@ -173,6 +173,18 @@ class GameConnection extends ChangeNotifier {
   JokerIndice? jokerIndiceActuel;
 
   RoundEnded? lastRoundResult;
+
+  /// Le résultat affiché a été corrigé à la main par le host (ReponseCorrigee) — l'écran le signale.
+  bool reponseCorrigee = false;
+
+  /// Dernier round révélé (RoundEnded), conservé au démarrage du round suivant — contrairement à
+  /// [lastRoundResult] — pour qu'une correction du host arrivée entre-temps (ReponseCorrigee porte
+  /// son roundId) trouve encore son round (review 2026-12-12).
+  RoundEnded? _dernierRoundRevele;
+
+  /// Correction du round précédent arrivée pendant le round suivant — affichée en bandeau (main.dart)
+  /// sans quitter l'écran de réponse ; effacée au prochain résultat ou par le joueur.
+  String? correctionRoundPrecedent;
   ScoreUpdate? scoreUpdate;
   ScoreUpdate? leaderboard;
   bool showLeaderboard = false;
@@ -400,7 +412,7 @@ class GameConnection extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
 
-    final cleanUrl = url.trim().replaceAll(RegExp(r'/+$'), '');
+    final cleanUrl = normaliserUrlServeur(url);
     // Sur Android, un hostname .local (mDNS) n'est pas résolu au niveau socket — remplacé ici par
     // son IP concrète avant toute requête ; inchangé pour un autre hôte ou si la résolution échoue
     // (voir resolveMdnsHost, docs/architecture.md "Nom local au lieu de l'IP").
@@ -695,10 +707,38 @@ class GameConnection extends ChangeNotifier {
     hub.on('RoundEnded', (args) {
       final data = args![0] as Map<String, dynamic>;
       lastRoundResult = RoundEnded.fromJson(data);
+      _dernierRoundRevele = lastRoundResult;
+      reponseCorrigee = false;
+      correctionRoundPrecedent = null;
       _ajouterMorceauJoue(lastRoundResult!.trackId, lastRoundResult!.title, lastRoundResult!.artist);
       final mien = lastRoundResult!.resultats.where((r) => r.playerId == playerId).firstOrNull;
       if (mien != null) _vibrerResultat(mien.estCorrecte == true);
       screen = AppScreen.roundEnded;
+      notifyListeners();
+    });
+
+    // Review fonctionnelle 2026-12-12 — le host a corrigé à la main la réponse de CE joueur : l'écran
+    // de résultat affichait toujours « Mauvaise réponse » alors que le score changeait.
+    hub.on('ReponseCorrigee', (args) {
+      final data = args![0] as Map<String, dynamic>;
+      // Cherché dans _dernierRoundRevele, pas lastRoundResult : RoundStarted remet ce dernier à null,
+      // et la correction peut arriver après le démarrage du round suivant (review 2026-12-12).
+      final resultat = _dernierRoundRevele;
+      if (resultat == null || data['playerId'] != playerId || data['roundId'] != resultat.roundId) return;
+      final mien = resultat.resultats.where((r) => r.playerId == playerId).firstOrNull;
+      if (mien == null) return;
+      final estCorrecte = data['estCorrecte'] as bool;
+      final points = data['points'] as int;
+      _dernierRoundRevele = resultat.avecResultat(mien.corrigee(estCorrecte: estCorrecte, points: points));
+      if (lastRoundResult?.roundId == resultat.roundId) {
+        lastRoundResult = _dernierRoundRevele;
+        reponseCorrigee = true;
+      } else {
+        final signe = points > 0 ? '+' : '';
+        correctionRoundPrecedent = 'Le host a corrigé ta réponse au round précédent : '
+            '${estCorrecte ? 'bonne réponse' : 'mauvaise réponse'} ($signe$points pts).';
+      }
+      _vibrerResultat(estCorrecte);
       notifyListeners();
     });
 
@@ -810,6 +850,8 @@ class GameConnection extends ChangeNotifier {
     jokerDisponible = true;
     jokerIndiceActuel = null;
     lastRoundResult = null;
+    _dernierRoundRevele = null;
+    correctionRoundPrecedent = null;
     scoreUpdate = null;
     finalScores = null;
     finalTitres = [];
@@ -1208,9 +1250,14 @@ class GameConnection extends ChangeNotifier {
     }
   }
 
-  /// Autorisé à tout moment (pas seulement au lobby) — l'état local est mis à jour via
-  /// l'événement PlayerTeamChanged plutôt qu'ici, pour rester cohérent avec ce que voient
-  /// les autres joueurs et le host.
+  void effacerCorrectionRoundPrecedent() {
+    correctionRoundPrecedent = null;
+    notifyListeners();
+  }
+
+  /// Au lobby, ou plus tard tant que le joueur n'a pas d'équipe (arrivée en cours de partie) — l'état
+  /// local est mis à jour via l'événement PlayerTeamChanged plutôt qu'ici, pour rester cohérent avec
+  /// ce que voient les autres joueurs et le host.
   Future<void> joinTeam(String teamId) async {
     try {
       await _hub!.invoke('JoinTeam', args: [teamId]);

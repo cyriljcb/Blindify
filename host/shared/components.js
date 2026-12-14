@@ -24,30 +24,38 @@ export function avatarHtml(id, nom, rang, roster) {
 export function renderScoreList(container, dto, roster, { medailles = false } = {}) {
   container.innerHTML = "";
 
-  const joueurs = [...dto.joueurs].sort((a, b) => b.score - a.score);
-  joueurs.forEach((j, index) => {
+  const ligne = (id, nom, score, rang) => {
     const li = document.createElement("li");
     li.innerHTML = `
-      <div class="player-row">${avatarHtml(j.playerId, j.nom, medailles ? index : undefined, roster)}<span>${escapeHtml(j.nom)}</span></div>
-      <span>${j.score}</span>
+      <div class="player-row">${avatarHtml(id, nom, medailles ? rang : undefined, roster)}<span>${escapeHtml(nom)}</span></div>
+      <span>${score}</span>
     `;
-    container.appendChild(li);
-  });
+    return li;
+  };
+  const titre = (texte) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<strong>${texte}</strong><span></span>`;
+    return li;
+  };
 
-  if (dto.equipes && dto.equipes.length > 0) {
-    const header = document.createElement("li");
-    header.innerHTML = "<strong>Équipes</strong><span></span>";
-    container.appendChild(header);
+  const joueurs = [...dto.joueurs].sort((a, b) => b.score - a.score);
+  const equipes = dto.equipes && dto.equipes.length > 0 ? [...dto.equipes].sort((a, b) => b.score - a.score) : null;
 
-    [...dto.equipes].sort((a, b) => b.score - a.score).forEach((eq, index) => {
-      const li = document.createElement("li");
-      li.innerHTML = `
-        <div class="player-row">${avatarHtml(eq.teamId, eq.nom, medailles ? index : undefined, roster)}<span>${escapeHtml(eq.nom)}</span></div>
-        <span>${eq.score}</span>
-      `;
-      container.appendChild(li);
-    });
+  // Review fonctionnelle 2026-12-12 : en mode équipes, ce sont les équipes qui gagnent — elles passent
+  // en premier, les joueurs ensuite à titre de détail.
+  if (equipes) {
+    container.appendChild(titre("Équipes"));
+    equipes.forEach((eq) => container.appendChild(ligne(eq.teamId, eq.nom, eq.score, rangAvecEgalites(equipes, eq.score))));
+    container.appendChild(titre("Joueurs"));
   }
+  joueurs.forEach((j) => container.appendChild(ligne(j.playerId, j.nom, j.score, rangAvecEgalites(joueurs, j.score))));
+}
+
+// Rang 0-indexé avec ex æquo (review fonctionnelle 2026-12-12) : nombre de scores strictement
+// supérieurs — deux joueurs à égalité partagent la même place (architecture.md, « Égalités en fin de
+// partie »), au lieu de recevoir l'or et l'argent selon l'ordre de tri.
+export function rangAvecEgalites(liste, score) {
+  return liste.filter((e) => e.score > score).length;
 }
 
 // Graphique "qui menait quand" — un point par série résolue (voir state.js:scoreHistory), plus un

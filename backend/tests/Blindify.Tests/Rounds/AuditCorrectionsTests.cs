@@ -55,6 +55,16 @@ public class AuditCorrectionsTests
     public void EstCorrecte_EsperluetteEquivautAEtOuAnd(string saisie) =>
         Assert.True(_matcher.EstCorrecte(saisie, "Earth, Wind & Fire", new GameConfig()));
 
+    // Retour utilisateur 2026-11-13 : « biglo et oli » refusé pour Bigflo & Oli — faute de frappe ET
+    // « et » à la place de « & » doivent se cumuler (le Pi tournait encore sans l'équivalence &/et).
+    [Theory]
+    [InlineData("biglo et oli")]
+    [InlineData("bigflo and oli")]
+    [InlineData("bigflo oli")]
+    [InlineData("Bigflo & Oli")]
+    public void EstCorrecte_EsperluetteEtFauteDeFrappe_SeCumulent(string saisie) =>
+        Assert.True(_matcher.EstCorrecte(saisie, "Bigflo & Oli", new GameConfig()));
+
     [Fact]
     public void EstCorrecte_SaisieSansOBarre_EstAcceptee() =>
         Assert.True(_matcher.EstCorrecte("Mo", "MØ", new GameConfig { LongueurMinimalePourToleranceFixe = 2 }));
@@ -156,7 +166,7 @@ public class AuditCorrectionsTests
     [Fact]
     public void ValiderManuellement_JoueurAbsent_EstRefuse()
     {
-        var alice = new Player { PlayerId = "p1", Nom = "Alice" };
+        var alice = new Player { PlayerId = "p1", Nom = "Alice", EstConnecte = true };
         var session = Session(alice);
         var round = new Round { TrackId = "a", Mode = RoundMode.TapeReponse, DebutRound = DateTimeOffset.UtcNow };
         _service.TerminerParTimeout(session, round, Config());

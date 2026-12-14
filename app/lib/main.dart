@@ -139,6 +139,32 @@ class _RootScreen extends StatelessWidget {
               if (!game.connected && game.screen != AppScreen.loading && game.screen != AppScreen.connect)
                 const _BandeauReconnexion(),
               const UpdateBanner(),
+              // Review 2026-12-12 : un joueur arrivé en cours de partie (mode équipes) n'est plus placé
+              // d'office — il choisit ici, sur n'importe quel écran de jeu, tant qu'il n'a pas d'équipe.
+              if (game.teams.isNotEmpty && game.teamId == null && !const {
+                AppScreen.loading, AppScreen.connect, AppScreen.join, AppScreen.lobby, AppScreen.ended,
+              }.contains(game.screen))
+                const _BandeauChoixEquipe(),
+              if (game.correctionRoundPrecedent case final message?)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+                  decoration: BoxDecoration(
+                    color: BlindifyColors.cobalt.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(message, style: Theme.of(context).textTheme.bodySmall)),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        tooltip: 'Fermer',
+                        onPressed: context.read<GameConnection>().effacerCorrectionRoundPrecedent,
+                      ),
+                    ],
+                  ),
+                ),
               Expanded(
                 child: Stack(
                   children: [
@@ -191,6 +217,45 @@ Object? _idPhase(GameConnection game) => switch (game.screen) {
       AppScreen.bonusStake => game.bonusStakeOptions?.roundId,
       _ => null,
     };
+
+/// Choix d'équipe d'un joueur arrivé en cours de partie (mode équipes) — tant qu'il n'en a pas, ses
+/// points ne comptent pour aucune équipe. JoinTeam l'accepte hors lobby tant que TeamId est vide.
+class _BandeauChoixEquipe extends StatelessWidget {
+  const _BandeauChoixEquipe();
+
+  @override
+  Widget build(BuildContext context) {
+    final game = context.watch<GameConnection>();
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: BlindifyColors.cobalt.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: BlindifyColors.cobalt),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('CHOISIS TON ÉQUIPE', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final equipe in game.teams)
+                ActionChip(
+                  label: Text(equipe.nom, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  onPressed: () => context.read<GameConnection>().joinTeam(equipe.id),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// Bandeau affiché uniquement quand la connexion au serveur est perdue (refonte UI, lot 1). Le
 /// score et la partie sont conservés côté serveur (playerId stable) : le message rassure plutôt

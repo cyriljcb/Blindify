@@ -26,6 +26,19 @@ class _BonusStakeScreenState extends State<BonusStakeScreen> {
   Timer? _ticker;
   int _remainingMs = 0;
 
+  /// Échéance de la phase de mise sur l'horloge locale — review fonctionnelle 2026-12-12 : le décompte
+  /// retirait 100 ms fixes par tic et dérivait (défaut déjà corrigé sur AnswerPhaseScreen).
+  DateTime? _echeance;
+
+  /// Palier touché une première fois, pas encore confirmé (review fonctionnelle 2026-12-12 : un seul
+  /// appui sur ces tuiles plein écran verrouillait la mise, jusqu'à plusieurs milliers de points).
+  int? _selection;
+
+  /// Marge avant la fin à laquelle un palier sélectionné mais non confirmé est envoyé d'office —
+  /// plutôt que de laisser « Prudent » s'appliquer à la place du choix visible à l'écran.
+  static const _margeEnvoiAutoMs = 1000;
+  bool _envoiAutoFait = false;
+
   @override
   void initState() {
     super.initState();
@@ -33,15 +46,20 @@ class _BonusStakeScreenState extends State<BonusStakeScreen> {
     // tempsEcouleMs > 0 après une reconnexion en pleine phase de mise — voir
     // AnswerPhaseScreen.initState pour la même logique côté round/question bonus.
     final options = game.bonusStakeOptions;
-    _remainingMs = options == null ? 0 : (options.dureePhaseMiseMs - options.tempsEcouleMs).clamp(0, options.dureePhaseMiseMs);
+    final depuisReception = game.paused || game.phaseRecueA == null ? 0 : DateTime.now().difference(game.phaseRecueA!).inMilliseconds;
+    _remainingMs = options == null ? 0 : (options.dureePhaseMiseMs - options.tempsEcouleMs - depuisReception).clamp(0, options.dureePhaseMiseMs);
     if (!game.paused) _startTicker();
   }
 
   void _startTicker() {
     _ticker?.cancel();
+    _echeance = DateTime.now().add(Duration(milliseconds: _remainingMs));
     _ticker = Timer.periodic(const Duration(milliseconds: 100), (_) {
-      setState(() => _remainingMs = (_remainingMs - 100).clamp(0, _remainingMs));
+      if (!mounted) return;
+      final restant = _echeance!.difference(DateTime.now()).inMilliseconds;
+      setState(() => _remainingMs = restant < 0 ? 0 : restant);
       _vibrerSiFinProche();
+      _envoyerSelectionSiFinProche();
       if (_remainingMs <= 0) _ticker?.cancel();
     });
   }
@@ -64,6 +82,24 @@ class _BonusStakeScreenState extends State<BonusStakeScreen> {
     if (secondes > 3 || secondes == _dernierTic) return;
     _dernierTic = secondes;
     Haptique.tic();
+  }
+
+  void _envoyerSelectionSiFinProche() {
+    final game = context.read<GameConnection>();
+    final selection = _selection;
+    if (_envoiAutoFait || selection == null || game.bonusStakeEnvoyee || game.paused || _remainingMs > _margeEnvoiAutoMs) return;
+    _envoiAutoFait = true;
+    game.selectStake(selection);
+  }
+
+  /// Premier appui : sélectionne. Second appui sur le même palier : mise envoyée.
+  void _toucher(int index) {
+    if (_selection == index) {
+      context.read<GameConnection>().selectStake(index);
+    } else {
+      Haptique.tic();
+      setState(() => _selection = index);
+    }
   }
 
   // Idempotent, même pattern que RoundScreen (retour de test : le décompte visuel continuait de
@@ -147,7 +183,8 @@ class _BonusStakeScreenState extends State<BonusStakeScreen> {
                         : game.bonusPalierSelectionne == index
                             ? EtatTuileQcm.choisie
                             : EtatTuileQcm.estompee,
-                    onPressed: disabled ? null : () => context.read<GameConnection>().selectStake(index),
+                    enAttenteConfirmation: !game.bonusStakeEnvoyee && _selection == index,
+                    onPressed: disabled ? null : () => _toucher(index),
                   ),
                 ),
               ],
@@ -156,7 +193,7 @@ class _BonusStakeScreenState extends State<BonusStakeScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Sans choix dans le délai : ${_nomsPaliers.first}',
+          'Touche un palier, puis touche-le encore pour miser. Sans choix : ${_nomsPaliers.first}.',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic),
         ),
@@ -166,7 +203,10 @@ class _BonusStakeScreenState extends State<BonusStakeScreen> {
 }
 
 /// Du plus prudent (palier « safe », appliqué par défaut sans choix) au plus risqué.
-const _nomsPaliers = ['Prudent', 'Confiant', 'Audacieux', 'Tout ou rien'];
+/// Mêmes noms que l'écran public (host/display.js:PALIERS_DISPLAY). Review fonctionnelle 2026-12-12 :
+/// « Tout ou rien » laissait croire qu'on misait tout son score, alors que chaque palier se gagne ou se
+/// perd en entier ; « Kamikaze » rejoint le titre de fin du même nom (palier maximum).
+const _nomsPaliers = ['Prudent', 'Confiant', 'Audacieux', 'Kamikaze'];
 
 const _fondsPaliers = [
   BlindifyColors.surfaceAlt,
@@ -176,16 +216,20 @@ const _fondsPaliers = [
 ];
 
 class _TuileMise extends StatelessWidget {
-  const _TuileMise({required this.index, required this.valeur, required this.etat, required this.onPressed});
+  const _TuileMise({required this.index, required this.valeur, required this.etat, required this.onPressed, this.enAttenteConfirmation = false});
 
   final int index;
   final int valeur;
   final EtatTuileQcm etat;
   final VoidCallback? onPressed;
 
+  /// Touché une fois, pas encore confirmé : bordure épaisse et « TOUCHE ENCORE ».
+  final bool enAttenteConfirmation;
+
   @override
   Widget build(BuildContext context) {
     final choisie = etat == EtatTuileQcm.choisie;
+    final marquee = choisie || enAttenteConfirmation;
     final risque = index == _fondsPaliers.length - 1;
     return AnimatedOpacity(
       opacity: etat == EtatTuileQcm.estompee ? 0.3 : 1,
@@ -201,7 +245,7 @@ class _TuileMise extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: BlindifyColors.ink, width: choisie ? 4 : 2),
+              border: Border.all(color: enAttenteConfirmation ? BlindifyColors.mustard : BlindifyColors.ink, width: marquee ? 4 : 2),
               boxShadow: risque && etat != EtatTuileQcm.estompee ? hardShadow(BlindifyColors.coral, offset: 3) : const [],
             ),
             child: Row(
@@ -212,12 +256,12 @@ class _TuileMise extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 19),
                   ),
                 ),
-                if (choisie) ...[
+                if (marquee) ...[
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(color: BlindifyColors.ink, borderRadius: BorderRadius.circular(4)),
+                    decoration: BoxDecoration(color: choisie ? BlindifyColors.ink : BlindifyColors.mustard, borderRadius: BorderRadius.circular(4)),
                     child: Text(
-                      'VERROUILLÉ',
+                      choisie ? 'VERROUILLÉ' : 'TOUCHE ENCORE',
                       style: GoogleFonts.spaceMono(fontSize: 10, fontWeight: FontWeight.w700, color: BlindifyColors.onLight),
                     ),
                   ),

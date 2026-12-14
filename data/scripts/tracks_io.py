@@ -114,3 +114,42 @@ def est_version_karaoke(titre: str, artiste: str, album: str | None) -> bool:
     """Karaokés et reprises « à la manière de » importés depuis les playlists Spotify — l'artiste
     crédité est alors un label, la question Auteur n'a plus de sens."""
     return any(_KARAOKE.search(t or "") for t in (titre, artiste, album))
+
+
+# ----- Exclusions de la synchronisation (2026-11-14) -----
+#
+# data/exclusions.json : morceaux et artistes retirés volontairement du catalogue, que la
+# synchronisation (sync_daily.py -> download_audio.py) ne doit jamais réimporter même s'ils restent
+# dans une playlist Spotify suivie. Lu uniquement par les scripts (jamais par le backend).
+# Format : {"morceaux": [{"spotifyId", "artist", "title", "raison", "date"}],
+#           "artistes": [{"artist", "raison", "date"}]}
+
+EXCLUSIONS_PATH = Path(__file__).parent.parent / "exclusions.json"
+
+
+def charger_exclusions(path: Path = EXCLUSIONS_PATH) -> dict:
+    if not Path(path).exists():
+        return {"morceaux": [], "artistes": []}
+    donnees = lire_json(path)
+    return {"morceaux": donnees.get("morceaux") or [], "artistes": donnees.get("artistes") or []}
+
+
+class FiltreExclusions:
+    """Un morceau est exclu si son id Spotify est listé, si sa clé titre + premier artiste
+    (cle_doublon) correspond à un morceau listé — la même chanson revient souvent par un autre
+    album ou une compilation, avec un autre id —, ou si l'un de ses artistes crédités est listé."""
+
+    def __init__(self, exclusions: dict):
+        self.ids = {m["spotifyId"] for m in exclusions["morceaux"] if m.get("spotifyId")}
+        self.cles = {cle_doublon({"title": m.get("title", ""), "artist": m.get("artist", ""), "artists": m.get("artists")})
+                     for m in exclusions["morceaux"] if m.get("title")}
+        self.artistes = {normaliser_texte(a["artist"]) for a in exclusions["artistes"] if a.get("artist")}
+
+    def raison(self, entry: dict) -> str | None:
+        if entry.get("id") in self.ids or entry.get("spotifyId") in self.ids:
+            return "morceau exclu (id)"
+        if cle_doublon(entry) in self.cles:
+            return "morceau exclu (même titre et artiste)"
+        if any(normaliser_texte(a) in self.artistes for a in artistes(entry)):
+            return "artiste exclu"
+        return None

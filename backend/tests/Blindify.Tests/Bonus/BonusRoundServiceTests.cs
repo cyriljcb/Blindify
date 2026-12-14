@@ -166,8 +166,8 @@ public class BonusRoundServiceTests
     [Fact]
     public void TerminerParTimeout_PenaliseLesJoueursAyantMiseSansRepondre()
     {
-        var alice = new Player { PlayerId = "p1", Nom = "Alice" };
-        var bob = new Player { PlayerId = "p2", Nom = "Bob" };
+        var alice = new Player { PlayerId = "p1", Nom = "Alice", EstConnecte = true };
+        var bob = new Player { PlayerId = "p2", Nom = "Bob", EstConnecte = true };
         var session = NouvelleSession(alice, bob);
         var track = NouveauTrack();
         var bonusRound = CreerBonusRound(track);
@@ -471,7 +471,7 @@ public class BonusRoundServiceTests
     [Fact]
     public void TerminerParTimeout_Course_PenaliseToutLeMondeSiPersonneNaRepondu()
     {
-        var alice = new Player { PlayerId = "p1", Nom = "Alice" };
+        var alice = new Player { PlayerId = "p1", Nom = "Alice", EstConnecte = true };
         var session = NouvelleSession(alice);
         var track = NouveauTrack();
         var bonusRound = CreerBonusRound(track);
@@ -483,6 +483,27 @@ public class BonusRoundServiceTests
         _service.TerminerParTimeout(session, bonusRound, NouveauConfig());
 
         Assert.Equal(-30, alice.Score); // aucune réponse du tout : comportement inchangé (perte de la mise)
+    }
+
+    [Fact]
+    public void TerminerParTimeout_JoueurDeconnecte_GardeSaMise()
+    {
+        // Décision utilisateur (review fonctionnelle 2026-12-12).
+        var alice = new Player { PlayerId = "p1", Nom = "Alice", EstConnecte = true };
+        var bob = new Player { PlayerId = "p2", Nom = "Bob", EstConnecte = true };
+        var session = NouvelleSession(alice, bob);
+        var track = NouveauTrack();
+        var bonusRound = CreerBonusRound(track);
+        bonusRound.Mode = RoundMode.Qcm;
+        _service.EnregistrerMise(session, bonusRound, NouveauConfig(), "p1", bonusRound.Id, 2);
+        _service.EnregistrerMise(session, bonusRound, NouveauConfig(), "p2", bonusRound.Id, 3);
+        _service.DemarrerPhaseQuestion(bonusRound, DateTimeOffset.UtcNow);
+        bob.EstConnecte = false;
+
+        _service.TerminerParTimeout(session, bonusRound, NouveauConfig());
+
+        Assert.Equal(-30, alice.Score);
+        Assert.Equal(0, bob.Score);
     }
 
     // ----- V2 (socle statistiques) -----

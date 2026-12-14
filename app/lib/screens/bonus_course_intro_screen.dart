@@ -60,7 +60,9 @@ class BonusCourseIntroScreen extends StatelessWidget {
               ).animate().fadeIn(delay: 250.ms, duration: BlindifyMotion.normal).slideY(begin: 0.3),
               const SizedBox(height: 8),
               Text(
-                'Tant que personne n\'a répondu, tu ne risques rien.',
+                // Review fonctionnelle 2026-12-12 : l'ancien « tant que personne n'a répondu, tu ne
+                // risques rien » poussait à attendre — or si personne ne répond, tout le monde perd.
+                'Un autre joueur répond avant toi : ta mise est sauvée. Personne ne répond : tout le monde perd sa mise.',
                 style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ).animate().fadeIn(delay: 380.ms, duration: BlindifyMotion.normal).slideY(begin: 0.3),

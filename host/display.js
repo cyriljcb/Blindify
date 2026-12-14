@@ -316,12 +316,15 @@ function stopLocalTimer(fillEl, secondesEl) {
 
 // ----- Mise bonus (retour utilisateur 2026-10-17 : « vraiment fade ») -----
 
-// Du plus prudent au plus risqué — même ordre que les paliers (croissants) côté serveur.
+// Du plus prudent au plus risqué — même ordre que les paliers (croissants) côté serveur. Mêmes noms
+// que l'app (bonus_stake_screen.dart:_nomsPaliers) — review fonctionnelle 2026-12-12 : la TV disait
+// « Tapis / tout ou rien », le téléphone « Tout ou rien », alors que chaque palier se gagne ou se perd
+// en entier (on ne mise jamais tout son score). « Kamikaze » rejoint le titre de fin du même nom.
 const PALIERS_DISPLAY = [
-  { nom: "Safe", accroche: "on assure" },
-  { nom: "Malin", accroche: "un peu de risque" },
+  { nom: "Prudent", accroche: "on assure" },
+  { nom: "Confiant", accroche: "un peu de risque" },
   { nom: "Audacieux", accroche: "ça passe ou ça casse" },
-  { nom: "Tapis", accroche: "tout ou rien" },
+  { nom: "Kamikaze", accroche: "le plus gros pari" },
 ];
 
 // Reconstruit les paliers seulement quand ils changent (nouvelle question bonus) : l'écran reçoit un

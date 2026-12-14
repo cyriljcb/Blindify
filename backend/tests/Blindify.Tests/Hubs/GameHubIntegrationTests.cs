@@ -125,7 +125,8 @@ public class GameHubIntegrationTests : IClassFixture<GameHubTestFactory>, IAsync
         var entreeAlice = roundEnded.Resultats.Single(r => r.PlayerId == "player-1");
         Assert.True(entreeAlice.EstCorrecte);
 
-        Assert.True(scoreUpdates.Count > 0);
+        // Les scores ne partent qu'avec le reveal (review fonctionnelle 2026-12-12), juste après RoundEnded.
+        await AttendreAsync(() => scoreUpdates.Count > 0);
         var alice = scoreUpdates[^1].Joueurs.Single(j => j.PlayerId == "player-1");
         Assert.Equal(resultat.NouveauScore, alice.Score);
         Assert.Null(scoreUpdates[^1].Equipes);
@@ -423,7 +424,7 @@ public class GameHubIntegrationTests : IClassFixture<GameHubTestFactory>, IAsync
                 Assert.Equal(2, creation.Teams.Count);
                 Assert.Contains(creation.Teams, t => t.Nom == "Rouge");
                 Assert.Equal(2, join.Teams.Count);
-                Assert.Null(join.TeamId); // pas encore rejoint d'équipe
+                Assert.NotNull(join.TeamId); // placé d'office dans l'équipe la moins nombreuse (review 2026-12-12)
             }
 
             await _playerConnection.InvokeAsync("JoinTeam", equipeRouge.Id);
@@ -795,6 +796,61 @@ public class GameHubIntegrationTests : IClassFixture<GameHubTestFactory>, IAsync
         Assert.False(snapshot.EnPause);
         Assert.Equal(PhaseHost.Lobby, snapshot.Phase);
         Assert.Null(snapshot.Round);
+    }
+
+    // ----- Review fonctionnelle 2026-12-12 -----
+
+    [Fact]
+    public async Task JoinGame_PseudoDejaPris_EstRefuse()
+    {
+        var creation = await CreerEtConfigurerPartie(_hostConnection, false, 1, [], null);
+        await using var autre = _factory.CreateHubConnection();
+        await autre.StartAsync();
+
+        Assert.True((await JoinDeTest.JoinAsync(_playerConnection, creation.Code, "Julie", "player-1")).Success);
+        var refus = await JoinDeTest.JoinAsync(autre, creation.Code, "julie", "player-2");
+
+        Assert.False(refus.Success);
+        Assert.Contains("déjà pris", refus.ErrorMessage);
+        // Le joueur déjà inscrit reprend toujours sa place sous son propre pseudo.
+        Assert.True((await JoinDeTest.JoinAsync(_playerConnection, creation.Code, "Julie", "player-1")).Success);
+    }
+
+    [Fact]
+    public async Task JoinGame_ModeEquipe_PlaceDOfficeDansLEquipeLaMoinsNombreuse()
+    {
+        var creation = await CreerEtConfigurerPartie(_hostConnection, true, 1, [], null, nomsEquipes: ["Rouge", "Bleu"]);
+        await using var autre = _factory.CreateHubConnection();
+        await autre.StartAsync();
+
+        var premier = await JoinDeTest.JoinAsync(_playerConnection, creation.Code, "Alice", "player-1");
+        var second = await JoinDeTest.JoinAsync(autre, creation.Code, "Bob", "player-2");
+
+        Assert.NotNull(premier.TeamId);
+        Assert.NotNull(second.TeamId);
+        Assert.NotEqual(premier.TeamId, second.TeamId);
+    }
+
+    [Fact]
+    public async Task JoinGame_ModeEquipe_ArriveeEnCoursDePartie_SansEquipeImposee_PuisChoixLibre()
+    {
+        // Review 2026-12-12 : placé d'office à 0 point, l'arrivant faisait chuter la moyenne de l'équipe.
+        RoundStartedForPlayersDto? roundStarted = null;
+        _playerConnection.On<RoundStartedForPlayersDto>("RoundStarted", payload => roundStarted = payload);
+        var creation = await CreerEtConfigurerPartie(_hostConnection, true, 1, [], null, nomsEquipes: ["Rouge", "Bleu"]);
+        await JoinDeTest.JoinAsync(_playerConnection, creation.Code, "Alice", "player-1");
+        await _hostConnection.InvokeAsync("StartRound");
+        await AttendreAsync(() => roundStarted is not null);
+
+        await using var retardataire = _factory.CreateHubConnection();
+        await retardataire.StartAsync();
+        var join = await JoinDeTest.JoinAsync(retardataire, creation.Code, "Bob", "player-2");
+
+        Assert.Null(join.TeamId);
+        var bleu = creation.Teams.First(t => t.Nom == "Bleu");
+        await retardataire.InvokeAsync("JoinTeam", bleu.Id);
+        // Une fois choisie, l'équipe est figée comme pour les autres.
+        await Assert.ThrowsAsync<HubException>(() => retardataire.InvokeAsync("JoinTeam", creation.Teams.First(t => t.Nom == "Rouge").Id));
     }
 
     private static async Task AttendreAsync(Func<bool> condition, int timeoutMs = 5000)

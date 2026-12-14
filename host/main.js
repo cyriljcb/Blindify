@@ -258,6 +258,12 @@ function handleEvent(name, payload) {
       // utilisateur) — jamais sur le téléphone des joueurs, jamais l'exactitude de la réponse
       // (voir PlayerAnsweredDto côté backend).
       displayBridge.sendPlayerAnswered(payload);
+      verifierRevelationAuto();
+      break;
+
+    case "PlayerDisconnected":
+    case "PlayerLeft":
+      verifierRevelationAuto();
       break;
 
     case "JokerUtilise":
@@ -267,6 +273,7 @@ function handleEvent(name, payload) {
       break;
 
     case "RoundEnded":
+      timers.annulerMinuteur("auto-reveal");
       timers.stopTimer();
       // Pas de resetPlayerAnswered ici (refonte UI, lot 1) : l'écran public en a besoin pour trier
       // les résultats par rapidité ; vidé au prochain RoundStarted/BonusQuestionStarted.
@@ -287,6 +294,7 @@ function handleEvent(name, payload) {
       audio.pauseAudioEnDouceur();
       timers.pauseTimer();
       timers.annulerMinuteur("auto-next");
+      timers.annulerMinuteur("auto-reveal");
       timers.annulerMinuteur("auto-fin-ou-serie-suivante");
       // Audit 2026-11-10 : ces minuteurs continuaient pendant la pause — un round démarrait en
       // pleine pause après l'annonce de série, ou l'audio du mode course partait quand même.
@@ -606,7 +614,13 @@ el("results-body").addEventListener("click", (e) => {
 async function validerManuellement(playerId, estCorrecte) {
   let resultat;
   try {
-    resultat = await transport.invoke.validateAnswerManually(playerId, estCorrecte);
+    // Review fonctionnelle 2026-12-12 : l'enchaînement automatique (10 s par défaut) ne laissait pas
+    // le temps de juger plusieurs réponses — suspendu dès la première correction, Espace relance.
+    if (timers.estArme("auto-next")) {
+      timers.annulerMinuteur("auto-next");
+      el("auto-next-note").textContent = "Enchaînement suspendu (correction) — Espace pour continuer.";
+    }
+    resultat = await transport.invoke.validateAnswerManually(playerId, estCorrecte, state.dernierRoundIdRevele);
   } catch (err) {
     console.error(err);
     el("round-ended-note").textContent = "Erreur override : " + (err.message || err);
@@ -819,6 +833,25 @@ afficherNoteUneFois();
 el("btn-open-display").addEventListener("click", () => displayBridge.openDisplayWindow());
 
 el("btn-reecouter").addEventListener("click", () => audio.reecouterDepuisDebut());
+
+// ----- Révélation automatique (review fonctionnelle 2026-12-12) -----
+// Tous les joueurs connectés ont répondu : plus besoin d'attendre la fin du chrono ni qu'un host
+// (qui joue souvent lui-même sur son téléphone) appuie sur Espace. Court délai pour laisser voir le
+// dernier « a répondu » sur la TV. Le serveur revérifie (RevelerMaintenant) ; un refus est ignoré.
+const DELAI_REVELATION_AUTO_MS = 1500;
+
+function tousLesConnectesOntRepondu() {
+  const connectes = state.players.filter((p) => p.estConnecte && !p.aQuitte);
+  return connectes.length > 0 && connectes.every((p) => state.repondants.some((r) => r.playerId === p.playerId));
+}
+
+function verifierRevelationAuto() {
+  if (state.currentScreen !== "round" || state.jeuEnPause || !tousLesConnectesOntRepondu()) return;
+  timers.minuteurAnnulable("auto-reveal", DELAI_REVELATION_AUTO_MS, () => {
+    if (state.currentScreen !== "round" || state.jeuEnPause || !tousLesConnectesOntRepondu()) return;
+    transport.invoke.revelerMaintenant().catch((err) => console.warn("Révélation automatique refusée :", err));
+  });
+}
 
 el("btn-reveler").addEventListener("click", async () => {
   el("round-error").textContent = "";

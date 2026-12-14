@@ -780,8 +780,8 @@ public class RoundServiceTests
     [Fact]
     public void TerminerParTimeout_PenaliseUniquementLesJoueursSansReponse()
     {
-        var alice = new Player { PlayerId = "p1", Nom = "Alice" };
-        var bob = new Player { PlayerId = "p2", Nom = "Bob" };
+        var alice = new Player { PlayerId = "p1", Nom = "Alice", EstConnecte = true };
+        var bob = new Player { PlayerId = "p2", Nom = "Bob", EstConnecte = true };
         var session = NouvelleSession(alice, bob);
         var track = NouveauTrack("a");
         var round = new Round { TrackId = "a", Mode = RoundMode.Qcm, DebutRound = DateTimeOffset.UtcNow, QcmOptionTrackIds = ["a", "b", "c", "d"] };
@@ -796,6 +796,24 @@ public class RoundServiceTests
         var reponseBob = round.Reponses.Single(r => r.PlayerId == "p2");
         Assert.False(reponseBob.EstCorrecte);
         Assert.Equal(-5, reponseBob.Points);
+    }
+
+    [Fact]
+    public void TerminerParTimeout_JoueurDeconnecte_NEstPasPenalise()
+    {
+        // Décision utilisateur (review fonctionnelle 2026-12-12) : absence tracée, à 0 point.
+        var alice = new Player { PlayerId = "p1", Nom = "Alice", EstConnecte = true };
+        var bob = new Player { PlayerId = "p2", Nom = "Bob", EstConnecte = false };
+        var session = NouvelleSession(alice, bob);
+        var round = new Round { TrackId = "a", Mode = RoundMode.Qcm, DebutRound = DateTimeOffset.UtcNow, QcmOptionTrackIds = ["a", "b", "c", "d"] };
+
+        _service.TerminerParTimeout(session, round, NouveauConfig());
+
+        Assert.Equal(-5, alice.Score);
+        Assert.Equal(0, bob.Score);
+        var reponseBob = round.Reponses.Single(r => r.PlayerId == "p2");
+        Assert.True(reponseBob.EstAbsent);
+        Assert.Equal(0, reponseBob.Points);
     }
 
     [Fact]

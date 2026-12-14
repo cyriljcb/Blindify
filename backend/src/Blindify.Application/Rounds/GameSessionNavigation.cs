@@ -20,7 +20,14 @@ public static class GameSessionNavigation
             : null;
     }
 
-    /// <summary>Score d'équipe = somme des points gagnés par ses membres — voir architecture.md section 8.</summary>
+    /// <summary>Score d'équipe = moyenne des scores de ses membres, arrondie (0 pour une équipe vide) —
+    /// voir architecture.md section 8. Décision utilisateur (review fonctionnelle 2026-12-12) : la somme
+    /// avantageait mécaniquement l'équipe la plus nombreuse. Les membres partis (QuitterPartie) comptent
+    /// toujours : leurs points ont été marqués pour l'équipe.</summary>
     public static IEnumerable<(Team Team, int Score)> ScoresParEquipe(this GameSession session) =>
-        session.Teams.Select(team => (team, session.Players.Where(p => p.TeamId == team.Id).Sum(p => p.Score)));
+        session.Teams.Select(team =>
+        {
+            var scores = session.Players.Where(p => p.TeamId == team.Id).Select(p => p.Score).ToList();
+            return (team, scores.Count == 0 ? 0 : (int)Math.Round(scores.Average(), MidpointRounding.AwayFromZero));
+        });
 }

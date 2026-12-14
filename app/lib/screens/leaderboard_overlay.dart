@@ -72,37 +72,73 @@ class _ScoreList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final game = context.read<GameConnection>();
     final joueurs = [...scores.joueurs]..sort((a, b) => b.score.compareTo(a.score));
     final equipes = scores.equipes == null ? null : ([...scores.equipes!]..sort((a, b) => b.score.compareTo(a.score)));
+    final scoresJoueurs = joueurs.map((j) => j.score);
+    final monEquipe = joueurs.where((j) => j.playerId == game.playerId).firstOrNull?.teamId;
+
+    // Review fonctionnelle 2026-12-12 : rangs ex æquo, sa propre ligne mise en évidence, et en mode
+    // équipes les équipes d'abord (ce sont elles qui gagnent).
+    final lignesJoueurs = [
+      for (var i = 0; i < joueurs.length; i++)
+        _ScoreRow(
+          id: joueurs[i].playerId,
+          nom: joueurs[i].playerId == game.playerId ? '${joueurs[i].nom} (toi)' : joueurs[i].nom,
+          score: joueurs[i].score,
+          rang: rangAvecEgalites(scoresJoueurs, joueurs[i].score),
+          ordre: i,
+          estMoi: joueurs[i].playerId == game.playerId,
+        ),
+    ];
 
     return ListView(
       shrinkWrap: true,
       children: [
-        for (var i = 0; i < joueurs.length; i++) _ScoreRow(id: joueurs[i].playerId, nom: joueurs[i].nom, score: joueurs[i].score, rang: i),
         if (equipes != null && equipes.isNotEmpty) ...[
-          const Divider(),
           Text('ÉQUIPES', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
           for (var i = 0; i < equipes.length; i++)
-            _ScoreRow(id: equipes[i].teamId, nom: equipes[i].nom, score: equipes[i].score, rang: i),
+            _ScoreRow(
+              id: equipes[i].teamId,
+              nom: equipes[i].teamId == monEquipe ? '${equipes[i].nom} (ton équipe)' : equipes[i].nom,
+              score: equipes[i].score,
+              rang: rangAvecEgalites(equipes.map((e) => e.score), equipes[i].score),
+              ordre: i,
+              estMoi: equipes[i].teamId == monEquipe,
+            ),
+          const Divider(),
+          Text('JOUEURS', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
         ],
+        ...lignesJoueurs,
       ],
     );
   }
 }
 
 class _ScoreRow extends StatelessWidget {
-  const _ScoreRow({required this.id, required this.nom, required this.score, required this.rang});
+  const _ScoreRow({required this.id, required this.nom, required this.score, required this.rang, required this.ordre, this.estMoi = false});
 
   final String id;
   final String nom;
   final int score;
   final int rang;
+  final int ordre;
+  final bool estMoi;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+      decoration: estMoi
+          ? BoxDecoration(
+              color: BlindifyColors.mustard.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: BlindifyColors.mustard, width: 2),
+            )
+          : null,
       child: Row(
         children: [
           PlayerAvatar(id: id, nom: nom, medaille: rang, size: 30),
@@ -111,6 +147,6 @@ class _ScoreRow extends StatelessWidget {
           Text('$score', style: const TextStyle(fontWeight: FontWeight.w800)),
         ],
       ),
-    ).animate(delay: Duration(milliseconds: 40 * rang)).fadeIn(duration: BlindifyMotion.fast).slideX(begin: -0.15);
+    ).animate(delay: Duration(milliseconds: 40 * ordre)).fadeIn(duration: BlindifyMotion.fast).slideX(begin: -0.15);
   }
 }

@@ -45,3 +45,9 @@ class ScoreUpdate {
             .toList(),
       );
 }
+
+/// Rang 0-indexé avec ex æquo (review fonctionnelle 2026-12-12) : nombre de scores strictement
+/// supérieurs. Deux joueurs à égalité partagent la même place (architecture.md, « Égalités en fin de
+/// partie ») au lieu de recevoir l'or et l'argent selon l'ordre de tri — même règle que
+/// host/shared/components.js:rangAvecEgalites.
+int rangAvecEgalites(Iterable<int> scores, int score) => scores.where((s) => s > score).length;

@@ -164,6 +164,9 @@ public class GameHub(
             session.Config = config;
             session.Config.AfficherEcart = request.AfficherEcart;
             session.SeriesList = seriesList;
+            session.ThemesVivier = request.UtiliserVotes
+                ? session.VoteThemes!.VotesParPlayerId.Values.SelectMany(v => v).Distinct().ToList()
+                : [.. (request.ThemesVivier ?? []).Distinct()];
             session.SerieCouranteIndex = 0;
             session.RoundCourantIndex = -1;
 
@@ -344,7 +347,10 @@ public class GameHub(
             var round = session.RoundCourant();
             if (round?.DebutRound is null || round.TermineA is not null) throw new HubException("Aucun round en cours.");
 
-            var enAttente = session.Players.Count(p => p.EstConnecte && !p.APartie && round.Reponses.All(r => r.PlayerId != p.PlayerId));
+            // EstConnecte tombe dès la déconnexion, avant le délai de grâce (OnDisconnectedAsync) : un
+            // joueur dont la connexion vient de mourir ne bloque pas le reveal (review 2026-12-12).
+            var enAttente = session.Players.Count(p => p.EstConnecte && !p.APartie
+                && round.Reponses.All(r => r.PlayerId != p.PlayerId));
             if (enAttente > 0)
                 throw new HubException($"{enAttente} joueur(s) n'ont pas encore répondu.");
 
@@ -477,19 +483,48 @@ public class GameHub(
         var session = ResoudreSessionHost();
         RoundAnswer resultat;
         int nouveauScore;
+        Guid roundId;
+        string? connexionJoueur;
+        bool phaseEnCours;
 
         lock (session.Lock)
         {
-            var round = session.RoundCourant() ?? throw new HubException("Aucun round en cours.");
-            var serie = session.SerieCourante();
+            if (session.SeriesList.Count == 0) throw new HubException("Aucun round en cours.");
+            var serieCourante = session.SerieCourante();
+            // Review fonctionnelle 2026-12-12 : le round révélé que le host a sous les yeux, même si
+            // l'enchaînement automatique a déjà lancé le suivant — y compris le dernier round d'une
+            // série précédente, encore affiché quand la suivante est annoncée. Cherché dans toutes les
+            // séries et corrigé avec la config de SA série.
+            Series serieDuRound;
+            Round round;
+            if (request.RoundId is { } id)
+            {
+                serieDuRound = session.SeriesList.FirstOrDefault(s => s.Rounds.Any(r => r.Id == id))
+                               ?? throw new HubException("Round introuvable dans cette partie.");
+                round = serieDuRound.Rounds.First(r => r.Id == id);
+            }
+            else
+            {
+                serieDuRound = serieCourante;
+                round = session.RoundCourant() ?? throw new HubException("Aucun round en cours.");
+            }
 
-            resultat = roundService.ValiderManuellement(session, round, serie.Config, request.PlayerId, request.EstCorrecte)
+            resultat = roundService.ValiderManuellement(session, round, serieDuRound.Config, request.PlayerId, request.EstCorrecte)
                        ?? throw new HubException("Aucune réponse à valider pour ce joueur sur ce round.");
 
-            nouveauScore = session.Players.First(p => p.PlayerId == request.PlayerId).Score;
+            var joueur = session.Players.First(p => p.PlayerId == request.PlayerId);
+            nouveauScore = joueur.Score;
+            connexionJoueur = joueur.ConnectionId;
+            roundId = round.Id;
+            // Correction arrivée alors que le round suivant tourne déjà : diffuser les scores
+            // maintenant révélerait qui a juste sur ce round-là — ils partiront avec son reveal.
+            phaseEnCours = session.RoundCourant() is { DebutRound: not null, TermineA: null }
+                           || serieCourante.BonusRound is { TermineA: null };
         }
 
-        await Clients.Group(session.Id).SendAsync("ScoreUpdate", ScoreDtoBuilder.Construire(session));
+        if (!phaseEnCours) await Clients.Group(session.Id).SendAsync("ScoreUpdate", ScoreDtoBuilder.Construire(session));
+        if (connexionJoueur is not null)
+            await Clients.Client(connexionJoueur).SendAsync("ReponseCorrigee", new ReponseCorrigeeDto(roundId, request.PlayerId, resultat.EstCorrecte, resultat.Points));
 
         return new RoundAnswerResultDto(resultat.EstCorrecte, resultat.Points, nouveauScore);
     }
@@ -765,27 +800,46 @@ public class GameHub(
             if (session.Etat != GameState.Termine)
                 throw new HubException("La partie doit être terminée avant de pouvoir être relancée.");
 
-            // Retour utilisateur : le vivier d'origine (thèmes distincts toutes séries confondues, [] si
-            // "aléatoire" partout) est retiré au sort à nouveau plutôt que de réutiliser l'ordre figé.
-            var vivierOriginal = session.SeriesList.SelectMany(s => s.Tags).Distinct().ToList();
-            var tagsParSerieRebattus = SeriesPlanner.AssignerThemesAuxSeries(vivierOriginal, session.SeriesList.Count);
-
+            // Retour utilisateur : nouveau tirage des thèmes dans le vivier d'ORIGINE (review fonctionnelle
+            // 2026-12-12 : seuls les thèmes déjà joués étaient rebattus — avec 8 thèmes cochés et 3
+            // séries, la revanche rejouait les 3 mêmes). Repli sur les thèmes joués pour une session
+            // configurée avant l'ajout de ThemesVivier. Modes de round retirés au sort eux aussi.
+            var vivier = session.ThemesVivier.Count > 0
+                ? session.ThemesVivier
+                : session.SeriesList.SelectMany(s => s.Tags).Distinct().ToList();
             var catalogue = tracksRepository.GetAll();
-            var dejaUtilises = session.Config.ExclureMorceauxSignales ? flagsRepository.ObtenirTrackIdsBloquants() : [];
-            var nouvellesSeries = new List<Series>();
+            List<Series>? nouvellesSeries = null;
+            string? erreur = null;
 
-            for (var index = 0; index < session.SeriesList.Count; index++)
+            // Un thème du vivier jamais joué peut manquer de morceaux : quelques tirages avant d'abandonner.
+            for (var tentative = 0; tentative < 5 && nouvellesSeries is null; tentative++)
             {
-                var serie = session.SeriesList[index];
-                var tags = tagsParSerieRebattus[index];
-                var modes = serie.Rounds.Select(r => r.Mode).ToList();
-                var morceaux = roundService.SelectionnerMorceaux(catalogue, tags, modes.Count, dejaUtilises, statsRepository.GetPlayCount);
-                if (morceaux.Count < modes.Count)
-                    throw new HubException($"Pas assez de morceaux disponibles dans le catalogue pour relancer la série {index + 1}.");
+                var tagsParSerie = SeriesPlanner.AssignerThemesAuxSeries(vivier, session.SeriesList.Count);
+                var dejaUtilises = session.Config.ExclureMorceauxSignales ? flagsRepository.ObtenirTrackIdsBloquants() : [];
+                List<Series>? series = [];
 
-                var rounds = morceaux.Select((track, i) => new Round { TrackId = track.Id, Mode = modes[i] }).ToList();
-                nouvellesSeries.Add(new Series { Index = index, Config = serie.Config, Tags = tags, Rounds = rounds });
+                for (var index = 0; index < session.SeriesList.Count; index++)
+                {
+                    var serie = session.SeriesList[index];
+                    var tags = tagsParSerie[index];
+                    var nombre = serie.Rounds.Count;
+                    var morceaux = roundService.SelectionnerMorceaux(catalogue, tags, nombre, dejaUtilises, statsRepository.GetPlayCount);
+                    if (morceaux.Count < nombre)
+                    {
+                        erreur = $"Pas assez de morceaux disponibles dans le catalogue pour relancer la série {index + 1} (thème {(tags.Count > 0 ? string.Join("/", tags) : "aléatoire")}).";
+                        series = null;
+                        break;
+                    }
+
+                    var modes = SeriesPlanner.PickRandomRoundModes(nombre);
+                    var rounds = morceaux.Select((track, i) => new Round { TrackId = track.Id, Mode = modes[i] }).ToList();
+                    series.Add(new Series { Index = index, Config = serie.Config, Tags = tags, Rounds = rounds });
+                }
+
+                nouvellesSeries = series;
             }
+
+            if (nouvellesSeries is null) throw new HubException(erreur ?? "Impossible de relancer la partie.");
 
             session.SeriesList = nouvellesSeries;
             session.SerieCouranteIndex = 0;
@@ -836,6 +890,7 @@ public class GameHub(
         bool enPause;
         GameState etat;
         bool afficherEcart;
+        string? equipeAttribuee = null;
 
         lock (session.Lock)
         {
@@ -846,6 +901,9 @@ public class GameHub(
             {
                 if (nomPropre is null)
                     return Echec($"Choisis un nom (1 à {LongueurMaxNomJoueur} caractères).");
+                // Review fonctionnelle 2026-12-12 : deux « Julie » étaient impossibles à distinguer sur la TV.
+                if (session.Players.Any(p => string.Equals(p.Nom, nomPropre, StringComparison.OrdinalIgnoreCase)))
+                    return Echec($"Le pseudo « {nomPropre} » est déjà pris dans cette partie — choisis-en un autre.");
 
                 joueur = new Player
                 {
@@ -854,7 +912,15 @@ public class GameHub(
                     Jeton = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)),
                     ConnectionId = Context.ConnectionId,
                     EstConnecte = true,
+                    // Review fonctionnelle 2026-12-12 : un joueur qui oubliait de choisir une équipe
+                    // marquait des points qui ne comptaient pour personne. Placé d'office dans l'équipe
+                    // la moins nombreuse — il peut en changer au lobby (JoinTeam). Au lobby seulement
+                    // (review 2026-12-12) : en cours de partie, l'arrivant à 0 point ferait chuter la
+                    // moyenne de l'équipe imposée ; il choisit lui-même son équipe (JoinTeam l'autorise
+                    // tant qu'il n'en a pas).
+                    TeamId = session.Etat == GameState.Lobby ? EquipeLaMoinsNombreuse(session) : null,
                 };
+                equipeAttribuee = joueur.TeamId;
                 ancienneConnexion = null;
                 session.Players.Add(joueur);
             }
@@ -894,6 +960,8 @@ public class GameHub(
             await Clients.OthersInGroup(session.Id).SendAsync("PlayerReconnected", new PlayerConnectionChangedDto(joueur.PlayerId, true));
         else
             await Clients.OthersInGroup(session.Id).SendAsync("PlayerJoined", new PlayerJoinedDto(joueur.PlayerId, joueur.Nom));
+        if (equipeAttribuee is not null)
+            await Clients.OthersInGroup(session.Id).SendAsync("PlayerTeamChanged", new PlayerTeamChangedDto(joueur.PlayerId, equipeAttribuee));
 
         await EnvoyerEtatRegieSiAdminAsync(session, joueur);
 
@@ -968,8 +1036,8 @@ public class GameHub(
     }
 
     /// <summary>Rejoint (ou change) d'équipe — au lobby uniquement (audit 2026-11-10, choix
-    /// utilisateur) : en cours de partie, le score d'équipe étant la somme des membres, changer d'équipe
-    /// emportait tous les points du joueur vers l'autre équipe.</summary>
+    /// utilisateur) : en cours de partie, changer d'équipe emportait les points du joueur vers l'autre
+    /// équipe (score d'équipe = moyenne des membres depuis le 2026-12-12, auparavant la somme).</summary>
     public async Task JoinTeam(string teamId)
     {
         var session = ResoudreSession();
@@ -1027,8 +1095,10 @@ public class GameHub(
 
         // Retour utilisateur : réaction visuelle sur l'écran public dès qu'un joueur répond, avec un
         // classement de rapidité — voir PlayerAnsweredDto pour ce qui est volontairement omis.
+        // Pas de ScoreUpdate ici (review fonctionnelle 2026-12-12) : le score du joueur, affiché en
+        // permanence sur son téléphone, révélait s'il avait juste avant le reveal (à lui et à ses
+        // voisins). Les scores ne sont diffusés qu'avec RoundEnded (RoundTimerCoordinator).
         await Clients.Group(session.Id).SendAsync("PlayerAnswered", new PlayerAnsweredDto(joueur.PlayerId, tempsEcouleMs));
-        await Clients.Group(session.Id).SendAsync("ScoreUpdate", ScoreDtoBuilder.Construire(session));
 
         return new RoundAnswerResultDto(reponse.EstCorrecte, reponse.Points, score);
     }
@@ -1129,8 +1199,8 @@ public class GameHub(
             score = joueur.Score;
         }
 
+        // Pas de ScoreUpdate avant BonusResult — voir SubmitAnswer.
         await Clients.Group(session.Id).SendAsync("PlayerAnswered", new PlayerAnsweredDto(joueur.PlayerId, tempsEcouleMs));
-        await Clients.Group(session.Id).SendAsync("ScoreUpdate", ScoreDtoBuilder.Construire(session));
 
         return new BonusAnswerResultDto(reponse.EstCorrecte, reponse.Points, score);
     }
@@ -1198,7 +1268,13 @@ public class GameHub(
             string? playerId;
             lock (session.Lock)
             {
-                playerId = session.Players.FirstOrDefault(p => p.ConnectionId == connectionId)?.PlayerId;
+                var joueurDeconnecte = session.Players.FirstOrDefault(p => p.ConnectionId == connectionId);
+                playerId = joueurDeconnecte?.PlayerId;
+                // Review 2026-12-12 : EstConnecte tombe tout de suite, seule l'annonce PlayerDisconnected
+                // attend le délai de grâce. Sinon, un reveal pendant ces quelques secondes pénalisait le
+                // joueur comme absent (RoundService/BonusRoundService.TerminerParTimeout) alors qu'il
+                // n'est déjà plus là. Une reconnexion le rétablit (ReassocierConnexion).
+                if (joueurDeconnecte is not null) joueurDeconnecte.EstConnecte = false;
                 // Audit 2026-11-10 : HostConnectionId n'était jamais remis à null, la télécommande
                 // admin partait dans le vide sans erreur pendant une coupure du host.
                 if (session.HostConnectionId == connectionId) session.HostConnectionId = null;
@@ -1218,11 +1294,7 @@ public class GameHub(
                 {
                     var joueur = session.Players.FirstOrDefault(p => p.PlayerId == playerId);
                     toujoursDeconnecte = joueur is not null && joueur.ConnectionId == connectionId;
-                    if (toujoursDeconnecte)
-                    {
-                        joueur!.EstConnecte = false;
-                        joueur.ConnectionId = null;
-                    }
+                    if (toujoursDeconnecte) joueur!.ConnectionId = null;
                 }
 
                 if (toujoursDeconnecte)
@@ -1282,6 +1354,15 @@ public class GameHub(
 
     private static EtatRegieDto? EtatRegieCourant(GameSession session) =>
         session.RegieLibelleAction is null ? null : new EtatRegieDto(session.RegieLibelleAction, session.RegieActionDisponible);
+
+    /// <summary>Équipe comptant le moins de joueurs encore en jeu (égalité : la première créée) — null
+    /// hors mode équipes. Appelé sous session.Lock.</summary>
+    private static string? EquipeLaMoinsNombreuse(GameSession session) =>
+        !session.ModeEquipe || session.Teams.Count == 0
+            ? null
+            : session.Teams
+                .OrderBy(t => session.Players.Count(p => p.TeamId == t.Id && !p.APartie))
+                .First().Id;
 
     private static bool JetonValide(Player joueur, string? jeton) =>
         !string.IsNullOrEmpty(jeton)
@@ -1624,6 +1705,10 @@ public class GameHub(
 
         if (bonusRound is { TermineA: null, DebutPhaseQuestion: not null })
         {
+            // Arrivé après la phase de mise : sans mise, sa réponse serait rejetée en silence alors que
+            // son écran afficherait « Réponse verrouillée » (review fonctionnelle 2026-12-12) — il
+            // attend la suite au salon.
+            if (bonusRound.Mises.All(m => m.PlayerId != playerId)) return null;
             var finAnticipee = bonusRound.EstCourse && bonusRound.Reponses.Count > 0;
             var ecouleMs = CalculerTempsEcouleMs(session, bonusRound.DebutPhaseQuestion.Value, bonusRound.DureeEnPauseMs);
             if (!finAnticipee && ecouleMs < serie.Config.DureePhaseQuestionMs)

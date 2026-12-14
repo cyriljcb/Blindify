@@ -1,3 +1,4 @@
+import 'decouverte_serveur.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -39,7 +40,7 @@ class MiseAJourApk {
 }
 
 Future<void> ouvrirMiseAJourApk(String baseUrl, {String? version}) async {
-  final base = (await resolveMdnsHost(baseUrl.trim())).replaceAll(RegExp(r'/+$'), '');
+  final base = (await resolveMdnsHost(normaliserUrlServeur(baseUrl))).replaceAll(RegExp(r'/+$'), '');
   if (base.isEmpty) return;
   final suffixe = version == null ? '' : '?v=${Uri.encodeQueryComponent(version)}';
   final url = Uri.parse('$base/blindify.apk$suffixe');

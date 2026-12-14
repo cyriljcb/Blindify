@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
+import '../services/decouverte_serveur.dart';
 import '../services/game_connection.dart';
 import '../theme.dart';
 
@@ -29,11 +30,22 @@ class _QrScanScreenState extends State<QrScanScreen> {
     super.dispose();
   }
 
+  /// Dernier QR ayant échoué, et quand — review fonctionnelle 2026-12-12 : la caméra redétecte le
+  /// même QR plusieurs fois par seconde, et chaque détection relançait une connexion vouée à l'échec.
+  String? _dernierRawEchoue;
+  DateTime? _dernierEchecA;
+  static const _delaiAvantNouvelEssai = Duration(seconds: 4);
+
+  String? _etape;
+
   Future<void> _onDetect(BarcodeCapture capture) async {
     if (_traitementEnCours || capture.barcodes.isEmpty) return;
 
     final raw = capture.barcodes.first.rawValue;
     if (raw == null) return;
+    if (raw == _dernierRawEchoue && _dernierEchecA != null && DateTime.now().difference(_dernierEchecA!) < _delaiAvantNouvelEssai) {
+      return;
+    }
 
     String? server;
     String? code;
@@ -42,21 +54,22 @@ class _QrScanScreenState extends State<QrScanScreen> {
       server = data['server'] as String?;
       code = data['code'] as String?;
     } catch (_) {
-      // QR d'une autre appli / mal formé — on ignore silencieusement et on continue de scanner.
+      // QR d'une autre appli / mal formé — message ci-dessous, puis on continue de scanner.
     }
 
     if (server == null || code == null) {
-      setState(() => _erreur = "QR non reconnu — scanne celui affiché sur l'écran public de la partie.");
+      _noterEchec(raw, "QR non reconnu — scanne celui affiché sur l'écran public de la partie.");
       return;
     }
 
     setState(() {
       _traitementEnCours = true;
       _erreur = null;
+      _etape = 'Connexion au serveur...';
     });
 
     final game = context.read<GameConnection>();
-    final serveurNettoye = server.trim().replaceAll(RegExp(r'/+$'), '');
+    final serveurNettoye = normaliserUrlServeur(server);
 
     // Scanné depuis JoinScreen alors qu'on est déjà connecté au même serveur (cas le plus courant
     // en pratique : même Raspberry Pi qu'avant, seul le code de partie change à chaque soirée) —
@@ -67,18 +80,57 @@ class _QrScanScreenState extends State<QrScanScreen> {
       return;
     }
 
+    // Review fonctionnelle 2026-12-12 : le QR porte l'adresse tapée sur la page host — « localhost »
+    // si elle est ouverte sur le serveur lui-même, ou « pi.local », que certains Android ne résolvent
+    // pas. Dans ces cas on retombe sur la recherche du Pi sur le Wi-Fi, en gardant le code scanné.
     game.pendingJoinCode = code;
-    final ok = await game.connect(server);
+    var ok = !estAdresseLocaleAuPoste(serveurNettoye) && await game.connect(serveurNettoye, timeout: const Duration(seconds: 8));
+    if (!ok && mounted) {
+      setState(() => _etape = 'Adresse injoignable — recherche du serveur sur le Wi-Fi...');
+      game.pendingJoinCode = code;
+      ok = await game.chercherEtConnecter();
+    }
 
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop();
     } else {
-      setState(() {
-        _traitementEnCours = false;
-        _erreur = game.errorMessage ?? 'Connexion impossible.';
-      });
+      setState(() => _traitementEnCours = false);
+      _noterEchec(raw, game.errorMessage ?? 'Connexion impossible — vérifie que tu es sur le même Wi-Fi que le Pi.');
     }
+  }
+
+  void _noterEchec(String raw, String message) {
+    _dernierRawEchoue = raw;
+    _dernierEchecA = DateTime.now();
+    if (_erreur == message) return;
+    setState(() => _erreur = message);
+  }
+
+  /// Caméra refusée ou absente (review fonctionnelle 2026-12-12) : l'écran restait noir sans
+  /// explication. Renvoie vers les alternatives de l'écran de connexion.
+  Widget _erreurCamera(BuildContext context, MobileScannerException erreur) {
+    final message = erreur.errorCode == MobileScannerErrorCode.permissionDenied
+        ? "Blindify n'a pas accès à la caméra. Autorise-la dans les réglages du téléphone, ou reviens en arrière et utilise « Chercher le serveur sur le Wi-Fi »."
+        : "Caméra indisponible sur ce téléphone. Reviens en arrière et utilise « Chercher le serveur sur le Wi-Fi », puis tape le code de la partie.";
+    return ColoredBox(
+      color: BlindifyColors.bg,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.no_photography_rounded, size: 48, color: BlindifyColors.coral),
+              const SizedBox(height: 12),
+              Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
+              const SizedBox(height: 16),
+              FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Retour')),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -100,13 +152,25 @@ class _QrScanScreenState extends State<QrScanScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          MobileScanner(controller: _controller, onDetect: _onDetect),
+          MobileScanner(controller: _controller, onDetect: _onDetect, errorBuilder: _erreurCamera),
           _ScanFrame(),
           if (_traitementEnCours)
             Container(
               color: Colors.black54,
-              child: const Center(
-                child: CircularProgressIndicator(color: BlindifyColors.cobalt),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CircularProgressIndicator(color: BlindifyColors.cobalt),
+                    if (_etape != null) ...[
+                      const SizedBox(height: 16),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Text(_etape!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           if (_erreur != null)

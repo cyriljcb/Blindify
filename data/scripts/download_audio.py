@@ -40,7 +40,7 @@ import yt_dlp
 from pychorus import find_and_output_chorus
 
 from live_keywords import mots_suspects
-from tracks_io import artistes, cle_doublon, ecrire_json_atomique
+from tracks_io import FiltreExclusions, artistes, charger_exclusions, cle_doublon, ecrire_json_atomique
 
 SCRIPTS_DIR = Path(__file__).parent
 DATA_DIR = SCRIPTS_DIR.parent
@@ -275,11 +275,15 @@ def main() -> None:
     # albums (compilation, réédition) entrait deux fois (304 groupes de doublons) et pouvait sortir
     # deux fois dans une partie.
     cles_existantes = {cle_doublon(t) for t in tracks}
+    # 2026-11-14 : morceaux/artistes retirés volontairement (data/exclusions.json, voir
+    # exclure_morceaux.py) — jamais réimportés, même s'ils restent dans une playlist suivie.
+    exclusions = FiltreExclusions(charger_exclusions())
 
     a_verifier: list[dict] = []
     echecs: list[dict] = []
     traites = 0
     deja_presents = 0
+    exclus = 0
 
     for i, entry in enumerate(entries, start=1):
         track_id = entry["id"]
@@ -287,6 +291,9 @@ def main() -> None:
 
         if track_id in ids_existants or cle_doublon(entry) in cles_existantes:
             deja_presents += 1
+            continue
+        if exclusions.raison(entry):
+            exclus += 1
             continue
         cles_existantes.add(cle_doublon(entry))
 
@@ -365,7 +372,7 @@ def main() -> None:
             time.sleep(args.delay_seconds)
 
     print(
-        f"\nTerminé : {traites} ajoutés, {deja_presents} déjà présents, "
+        f"\nTerminé : {traites} ajoutés, {deja_presents} déjà présents, {exclus} exclus (exclusions.json), "
         f"{len(a_verifier)} à vérifier manuellement, {len(echecs)} échecs.",
         file=sys.stderr,
     )

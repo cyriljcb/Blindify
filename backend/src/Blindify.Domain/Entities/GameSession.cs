@@ -43,6 +43,11 @@ public class GameSession
     /// n'a jamais ouvert de vote dans ce lobby. Voir GameHub.OuvrirVoteThemes/VoterThemes.</summary>
     public VoteThemes? VoteThemes { get; set; }
 
+    /// <summary>Thèmes parmi lesquels ConfigurerPartie a tiré ceux des séries (vivier coché par le host,
+    /// ou thèmes votés) — repris par RejouerPartie pour un vrai nouveau tirage (review fonctionnelle
+    /// 2026-12-12 : la revanche ne retirait qu'entre les thèmes déjà joués). Vide = aléatoire.</summary>
+    public List<string> ThemesVivier { get; set; } = [];
+
     public int SerieCouranteIndex { get; set; }
 
     /// <summary>Dernière action host/joueur sur ce salon — sert à purger les salons abandonnés

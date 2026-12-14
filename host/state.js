@@ -56,6 +56,7 @@ export const state = {
   // d'après PlayerAnswered — jamais l'exactitude (le host joue souvent, voir la revue UX). Vidé à
   // chaque RoundStarted/BonusQuestionStarted.
   repondants: [],
+  dernierRoundIdRevele: null, // round du dernier RoundEnded — cible de ValidateAnswerManually (review 2026-12-12)
   jokersRound: [], // playerId ayant sorti leur joker sur ce round
   // Retour utilisateur (2026-10-17) — playerId ayant déjà verrouillé leur mise bonus (MiseEnregistree),
   // jamais le palier choisi. Vidé à chaque BonusStakeOptions.

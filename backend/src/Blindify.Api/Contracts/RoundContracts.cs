@@ -61,4 +61,6 @@ public record RoundResultEntryDto(string PlayerId, string? Reponse, bool? EstCor
 /// connaître — jamais transmise avant le reveal). Null si le morceau n'a pas d'année renseignée.</summary>
 /// <summary>BonneOptionId : OptionId de la bonne réponse en mode QCM (null sinon) — permet aux
 /// clients de la mettre en évidence sans connaître les TrackId des options.</summary>
-public record RoundEndedDto(string TrackId, string Title, string Artist, string? CoverPath, RoundCible Cible, string Film, List<RoundResultEntryDto> Resultats, int? Annee = null, string? BonneOptionId = null);
+/// <summary>RoundId (review fonctionnelle 2026-12-12) : round révélé — repris par le host dans
+/// ValidateAnswerManually et par le joueur pour appliquer ReponseCorrigee au bon résultat.</summary>
+public record RoundEndedDto(string TrackId, string Title, string Artist, string? CoverPath, RoundCible Cible, string Film, List<RoundResultEntryDto> Resultats, int? Annee = null, string? BonneOptionId = null, Guid? RoundId = null);

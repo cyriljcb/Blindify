@@ -80,3 +80,23 @@ Future<bool> _sonder(HttpClient client, String ip, Duration delai) async {
     return false;
   }
 }
+
+/// Adresse saisie à la main → URL utilisable (review fonctionnelle 2026-12-12) : « 192.168.1.20 » ou
+/// « pi.local » échouaient faute de `http://` et de `:5000`. Ajoute le schéma et le port par défaut
+/// s'ils manquent, retire les « / » finaux. Une URL complète reste inchangée.
+String normaliserUrlServeur(String saisie) {
+  var url = saisie.trim().replaceAll(RegExp(r'/+$'), '');
+  if (url.isEmpty) return url;
+  if (!RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://').hasMatch(url)) url = 'http://$url';
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.host.isEmpty) return url;
+  if (!uri.hasPort) url = uri.replace(port: portServeur).toString().replaceAll(RegExp(r'/+$'), '');
+  return url;
+}
+
+/// Adresse qui ne peut pas désigner le Pi depuis un téléphone : la page host ouverte sur le PC du
+/// serveur lui-même encode « localhost » dans le QR.
+bool estAdresseLocaleAuPoste(String url) {
+  final hote = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+  return hote == 'localhost' || hote == '127.0.0.1' || hote == '::1' || hote == '0.0.0.0';
+}

@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets/carte_ecart.dart';
 import '../widgets/cover_art.dart';
 import '../widgets/game_card.dart';
+import 'round_ended_screen.dart' show TaReponse;
 
 class BonusResultScreen extends StatefulWidget {
   const BonusResultScreen({super.key});
@@ -98,6 +99,8 @@ class _BonusResultScreenState extends State<BonusResultScreen> {
                 Text('Mise : ${monResultat.mise} pts', style: Theme.of(context).textTheme.bodySmall)
                     .animate()
                     .fadeIn(delay: 500.ms),
+                // Review fonctionnelle 2026-12-12 — voir RoundEndedScreen.
+                TaReponse(reponse: monResultat.reponse),
                 // Cible Année (V2, section 12.5) — voir RoundEndedScreen pour le même principe.
                 if (monResultat.ecartAnnee != null) ...[
                   const SizedBox(height: 4),
@@ -122,7 +125,7 @@ class _BonusResultScreenState extends State<BonusResultScreen> {
               const CarteEcart(),
               const SizedBox(height: 12),
               Text(
-                'En attente de la fin de la partie...',
+                'En attente de la suite...',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic),
               ),
             ],

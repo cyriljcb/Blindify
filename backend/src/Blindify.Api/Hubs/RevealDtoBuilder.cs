@@ -23,7 +23,7 @@ internal static class RevealDtoBuilder
         var film = track is not null ? FilmNameResolver.Resoudre(track) : "?";
         var bonneOption = round.Options?.FirstOrDefault(o => o.TrackId == round.TrackId)?.OptionId;
 
-        return new RoundEndedDto(round.TrackId, track?.Title ?? "?", track?.Artist ?? "?", track?.CoverPath, round.Cible, film, resultats, track?.Year, bonneOption);
+        return new RoundEndedDto(round.TrackId, track?.Title ?? "?", track?.Artist ?? "?", track?.CoverPath, round.Cible, film, resultats, track?.Year, bonneOption, round.Id);
     }
 
     public static BonusResultDto BonusResult(BonusRound bonusRound, ITracksRepository tracksRepository)

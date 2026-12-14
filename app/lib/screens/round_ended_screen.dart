@@ -100,6 +100,14 @@ class _RoundEndedScreenState extends State<RoundEndedScreen> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ).animate().fadeIn(delay: 400.ms),
                 _PointsCountUp(points: monResultat.points, color: correct ? BlindifyColors.good : BlindifyColors.bad),
+                // Review fonctionnelle 2026-12-12 : sans sa propre réponse sous les yeux, impossible
+                // de repérer une faute de frappe et de demander une correction au host.
+                TaReponse(reponse: monResultat.reponse),
+                if (game.reponseCorrigee)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('Corrigé par le host', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: BlindifyColors.mustard)),
+                  ),
                 // Cible Année (V2, section 12.5) : affiche l'écart en plus du résultat brut — sans
                 // ça, "mauvaise réponse" ne dit pas si on était loin ou à un an près.
                 if (monResultat.ecartAnnee != null) ...[
@@ -148,6 +156,31 @@ class _RoundEndedScreenState extends State<RoundEndedScreen> {
 /// Icône de résultat : rebond élastique à l'arrivée, suivi d'un petit tremblement uniquement en cas
 /// de mauvaise réponse (le rebond seul suffit à célébrer une bonne réponse — pas besoin de secouer
 /// aussi quelque chose de positif).
+/// « Ta réponse : … » sous le résultat — texte de l'option en QCM, lettre en Première lettre, saisie
+/// sinon. Rien si le joueur n'a pas répondu. Partagé avec l'écran de résultat du bonus.
+class TaReponse extends StatelessWidget {
+  const TaReponse({super.key, required this.reponse});
+
+  final String? reponse;
+
+  @override
+  Widget build(BuildContext context) {
+    final texte = reponse?.trim() ?? '';
+    if (texte.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text.rich(
+        TextSpan(children: [
+          const TextSpan(text: 'Ta réponse : '),
+          TextSpan(text: texte, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ]),
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
+    );
+  }
+}
+
 class _ResultIcon extends StatelessWidget {
   const _ResultIcon({required this.correct});
 

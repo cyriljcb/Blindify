@@ -226,7 +226,7 @@ public class ContractsSerializationTests
             [new RoundResultEntryDto("player-1", "Let It Go", true, 85)]);
         var json = Serialize(dto);
         Assert.Equal(
-            """{"trackId":"t3","title":"Let It Go","artist":"Idina Menzel","coverPath":"covers/t3.jpg","cible":"Titre","film":"?","resultats":[{"playerId":"player-1","reponse":"Let It Go","estCorrecte":true,"points":85,"ecartAnnee":null}],"annee":null,"bonneOptionId":null}""",
+            """{"trackId":"t3","title":"Let It Go","artist":"Idina Menzel","coverPath":"covers/t3.jpg","cible":"Titre","film":"?","resultats":[{"playerId":"player-1","reponse":"Let It Go","estCorrecte":true,"points":85,"ecartAnnee":null}],"annee":null,"bonneOptionId":null,"roundId":null}""",
             json);
     }
 
@@ -289,7 +289,14 @@ public class ContractsSerializationTests
     public void ValidateAnswerManuallyRequestDto_Golden()
     {
         var json = Serialize(new ValidateAnswerManuallyRequestDto("player-1", true));
-        Assert.Equal("""{"playerId":"player-1","estCorrecte":true}""", json);
+        Assert.Equal("""{"playerId":"player-1","estCorrecte":true,"roundId":null}""", json);
+    }
+
+    [Fact]
+    public void ReponseCorrigeeDto_Golden()
+    {
+        var json = Serialize(new ReponseCorrigeeDto(Guid.Empty, "player-1", true, 85));
+        Assert.Equal("""{"roundId":"00000000-0000-0000-0000-000000000000","playerId":"player-1","estCorrecte":true,"points":85}""", json);
     }
 
     // ----- BonusContracts.cs -> app/lib/models/bonus_stake_options.dart, bonus_question_started.dart,

@@ -9,7 +9,7 @@ Blindtest local multijoueur : buzzer/quiz en réseau local, remplace un système
 | Backend | ASP.NET Core + SignalR |
 | App joueur | Flutter (buzzer, réponses, pas d'audio) |
 | Client host | Page web, jouée sur un PC relié à une enceinte |
-| Stockage | `data/tracks.json` (métadonnées, source de vérité — **pas de DB**) + `data/stats.json` (compteurs runtime type `playCount`, séparé pour éviter les conflits d'écriture avec le tableur) |
+| Stockage | `data/tracks.json` (métadonnées, source de vérité — **pas de DB**) + `data/stats.json` (compteurs runtime type `playCount`, séparé pour éviter les conflits d'écriture avec le tableur) + `data/exclusions.json` (morceaux/artistes que la synchro ne doit jamais réimporter, lu par les scripts seulement) |
 | Audio/covers | Fichiers locaux sur HDD 2 To (Raspberry Pi), téléchargés depuis YouTube + Spotify |
 | Déploiement | Backend dockerisé sur le Raspberry Pi, réseau local uniquement, pas d'accès distant |
 
