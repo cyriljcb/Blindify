@@ -11,9 +11,21 @@
 // sans découpage en fichiers séparés (state.js/handlers.js/render.js), pas justifié pour un simple
 // récepteur de ~250 lignes.
 
-import { escapeHtml, libelleReveal, libelleTheme, questionCible, libelleMode } from "./shared/format.js";
+import { escapeHtml, lettreSerie, libelleReveal, libelleTheme, questionCible, libelleMode } from "./shared/format.js";
 import { avatarHtml, renderScoreList, renderScoreChart, renderJoinQrCode, renderTitrePanel, formeQcmSvg } from "./shared/components.js";
 import { iconeSvg } from "./shared/icons.js";
+import {
+  animerArrivees,
+  jouerIntroSerie,
+  jouerJoker,
+  jouerPodium,
+  jouerRevelation,
+  jouerTableauGeneral,
+  jouerTirage,
+  jouerTitre,
+  mouvementReduit,
+  tracerCourbes,
+} from "./display-animations.js";
 
 const el = (id) => document.getElementById(id);
 
@@ -96,6 +108,10 @@ function afficherCover(imgEl, placeholderEl, coverPath) {
 }
 
 function renderPlayerList(container, joueurs) {
+  // Inchangée : ne pas reconstruire (couperait l'animation d'arrivée à chaque vote reçu).
+  const cle = JSON.stringify([joueurs, state.equipes, state.equipeParJoueur]);
+  if (container.dataset.cle === cle) return;
+  container.dataset.cle = cle;
   container.innerHTML = "";
   for (const p of joueurs) {
     const li = document.createElement("li");
@@ -103,6 +119,7 @@ function renderPlayerList(container, joueurs) {
     li.innerHTML = `<div class="player-row">${avatarHtml(p.playerId, p.nom, undefined, roster())}<span>${escapeHtml(p.nom)}</span></div>`;
     container.appendChild(li);
   }
+  animerArrivees(container, joueurs.map((p) => p.playerId));
 }
 
 // Retour utilisateur : "faux" et "pas répondu" rendaient tous les deux en rouge, impossible à
@@ -439,7 +456,7 @@ function renderVotesLobby() {
 
   const presents = joueursPresents().length;
   const retenus = !vote.ouvert && vote.themesRetenus?.length ? vote.themesRetenus : null;
-  if (retenus) lancerTirageSiNouveau(retenus, vote.themesDistincts);
+  if (retenus) lancerTirageSiNouveau(retenus, vote);
   else annulerTirage();
 
   el("lobby-votes-compteur").textContent = vote.ouvert ? `· ${vote.votants.length} / ${presents} ont voté` : retenus ? "" : "· vote clos";
@@ -459,67 +476,55 @@ function renderVotesLobby() {
   appliquerTirage();
 }
 
-// ----- Tirage des thèmes joués (retour utilisateur 2026-10-17) -----
-// Rend visible le tirage fait par le serveur (ConfigurerPartie avec les votes) : un curseur saute de
-// thème en thème en ralentissant et s'arrête sur chaque thème retenu, dans l'ordre des séries. Le
-// résultat vient du serveur (themesRetenus), l'animation ne fait que le mettre en scène. Quand tous
-// les thèmes votés sont joués, pas de roulette : ils sont simplement validés l'un après l'autre.
-// Les rendus suivants (autre message d'état) réappliquent les classes sans relancer l'animation.
+// ----- Tirage des thèmes joués (retour utilisateur 2026-10-17, plein écran depuis le 2026-12-14) -----
+// Rend visible le tirage fait par le serveur (ConfigurerPartie avec les votes) : une roulette de cartes
+// par série (display-animations.js:jouerTirage), puis la liste du lobby garde le résultat. Le résultat
+// vient du serveur (themesRetenus), l'animation ne fait que le mettre en scène. Quand tous les thèmes
+// votés sont joués, pas de roulette : ils sont simplement posés l'un après l'autre. Les rendus suivants
+// (autre message d'état) réappliquent les classes sans relancer l'animation.
 
-let tirage = null; // { cle, retenus, curseur, verrouilles: string[], fini, sansTirage, timers: [] }
+let tirage = null; // { cle, retenus, verrouilles: string[], fini, sansTirage, arreter }
 
 function annulerTirage() {
-  if (!tirage) return;
-  tirage.timers.forEach(clearTimeout);
+  tirage?.arreter?.();
   tirage = null;
 }
 
-function lancerTirageSiNouveau(retenus, themesDistincts) {
+// Fin immédiate (partie lancée pendant le tirage, animations réduites) : le résultat reste acquis, il
+// n'est pas rejoué au retour dans ce lobby.
+function terminerTirage() {
+  if (!tirage || tirage.fini) return;
+  tirage.arreter?.();
+  tirage.verrouilles = [...tirage.retenus];
+  tirage.fini = true;
+}
+
+function lancerTirageSiNouveau(retenus, vote) {
   const cle = retenus.join("|");
   if (tirage?.cle === cle) return;
   annulerTirage();
-  const t = { cle, retenus, curseur: null, verrouilles: [], fini: false, sansTirage: retenus.length >= themesDistincts, timers: [] };
+  const t = { cle, retenus, verrouilles: [], fini: false, sansTirage: retenus.length >= vote.themesDistincts, arreter: null };
   tirage = t;
-  const planifier = (fn, ms) => t.timers.push(setTimeout(() => { if (tirage === t) fn(); }, ms));
-  const verrouiller = (theme) => {
-    t.curseur = null;
-    t.verrouilles.push(theme);
-    appliquerTirage(theme);
-  };
-  const terminer = () => { t.fini = true; appliquerTirage(); };
-
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    t.verrouilles = [...retenus];
-    terminer();
+  if (mouvementReduit()) {
+    terminerTirage();
     return;
   }
-
-  if (t.sansTirage) {
-    retenus.forEach((theme, k) => planifier(() => verrouiller(theme), 350 + k * 380));
-    planifier(terminer, 350 + retenus.length * 380);
-    return;
-  }
-
-  // Une roulette par série : longue pour la première, plus courte ensuite.
-  let delai = 300;
-  retenus.forEach((cible, k) => {
-    const pas = k === 0 ? 16 : 9;
-    for (let s = 0; s < pas; s++) {
-      const dernier = s === pas - 1;
-      planifier(() => {
-        const candidats = [...document.querySelectorAll("#lobby-votes-liste .lobby-vote")]
-          .map((li) => li.dataset.theme)
-          .filter((th) => !t.verrouilles.includes(th) && th !== t.curseur);
-        t.curseur = dernier || candidats.length === 0 ? cible : candidats[Math.floor(Math.random() * candidats.length)];
-        appliquerTirage();
-      }, delai);
-      // Ralentit en fin de roulette (55 ms au départ, ~330 ms au dernier saut).
-      delai += 55 + Math.round(275 * Math.pow(s / (pas - 1), 2.2));
-    }
-    planifier(() => verrouiller(cible), delai + 420);
-    delai += 1050;
+  t.arreter = jouerTirage({
+    conteneur: el("tirage"),
+    themes: vote.votes.map((v) => v.theme),
+    retenus,
+    sansTirage: t.sansTirage,
+    libelle: (theme) => libelleTheme([theme]),
+    lettre: lettreSerie,
+    onVerrouille: (theme) => {
+      t.verrouilles.push(theme);
+      appliquerTirage(theme);
+    },
+    onFini: () => {
+      t.fini = true;
+      appliquerTirage();
+    },
   });
-  planifier(terminer, delai);
 }
 
 // lettreAnimee : thème qui vient d'être verrouillé (joue le tampon une seule fois).
@@ -537,12 +542,110 @@ function appliquerTirage(lettreAnimee = null) {
   document.querySelectorAll("#lobby-votes-liste .lobby-vote").forEach((li) => {
     const theme = li.dataset.theme;
     const k = tirage.verrouilles.indexOf(theme);
-    li.classList.toggle("lobby-vote--curseur", tirage.curseur === theme);
     li.classList.toggle("lobby-vote--retenu", k >= 0);
     li.classList.toggle("lobby-vote--ecarte", tirage.fini && k < 0);
     li.classList.toggle("lobby-vote--tampon", theme === lettreAnimee);
-    li.querySelector(".lobby-vote__serie").textContent = k >= 0 ? String.fromCharCode(65 + tirage.retenus.indexOf(theme)) : "";
+    li.querySelector(".lobby-vote__serie").textContent = k >= 0 ? lettreSerie(tirage.retenus.indexOf(theme)) : "";
   });
+}
+
+// ----- Mises en scène (2026-12-14, voir display-animations.js) -----
+// L'état complet arrive à chaque événement : chaque animation ne se joue qu'à la première apparition
+// de son contenu, repérée par une clé, et s'arrête si la partie change d'écran.
+
+let cleIntroSerie = null;
+let arreterIntroSerie = null;
+let cleRevelation = null; // { contenu, morceau }
+let podiumJoue = false;
+let arreterPodium = null;
+let cleFinDePartie = null;
+let titreAnime = -1;
+let arreterTableau = null;
+
+function arreterMisesEnSceneHorsEcran() {
+  if (state.screen !== "lobby") terminerTirage();
+  if (state.screen !== "serie-intro") {
+    arreterIntroSerie?.();
+    arreterIntroSerie = null;
+    cleIntroSerie = null;
+  }
+  if (state.screen !== "round-ended" && state.screen !== "bonus-result") cleRevelation = null;
+  if (state.screen !== "ended") {
+    arreterPodium?.();
+    arreterPodium = null;
+    podiumJoue = false;
+    cleFinDePartie = null;
+    titreAnime = -1;
+  }
+}
+
+function renderThemeSerie() {
+  const theme = state.serieIntro?.theme ?? "";
+  const cle = `${state.serieIntro?.lettre}|${theme}`;
+  if (cle === cleIntroSerie) return;
+  arreterIntroSerie?.();
+  cleIntroSerie = cle;
+  arreterIntroSerie = jouerIntroSerie({
+    lettreEl: el("serie-intro-lettre"),
+    themeEl: el("serie-intro-theme"),
+    theme,
+    defilement: state.serieIntro?.defilement ?? [],
+  });
+}
+
+// Round classique et bonus. Une correction manuelle du host change les résultats du même morceau :
+// les badges sont redessinés, la révélation n'est pas rejouée.
+function renderRevelation(idCover, idTitre, idBadges) {
+  const contenu = JSON.stringify([state.screen, state.reveal, state.playersAnswered, state.players, state.equipes]);
+  if (cleRevelation?.contenu === contenu) return;
+  const morceau = JSON.stringify([state.screen, state.reveal?.title, state.reveal?.artist, state.reveal?.coverPath]);
+  const nouveau = cleRevelation?.morceau !== morceau;
+  cleRevelation = { contenu, morceau };
+  const badges = el(idBadges);
+  renderResultBadges(badges, state.reveal?.resultats ?? [], state.players);
+  if (nouveau) jouerRevelation({ cadre: el(idCover).parentElement, texte: el(idTitre).parentElement, badges });
+}
+
+// Référence des ▲/▼ : le dernier point d'historique (fin de série) aux scores différents, donc
+// l'évolution depuis la série précédente, que le tableau soit ouvert en fin ou en cours de série.
+function pointPrecedent(scores) {
+  const actuels = new Map(scores.joueurs.map((j) => [j.playerId, j.score]));
+  return [...state.scoreHistory].reverse().find((p) => p.joueurs.some((j) => actuels.get(j.playerId) !== j.score)) ?? null;
+}
+
+function renderFinDePartie() {
+  if (!state.scores) return;
+  const cle = JSON.stringify([state.scores, state.scoreHistory, state.players, state.equipes]);
+  if (cle !== cleFinDePartie) {
+    cleFinDePartie = cle;
+    renderScoreList(el("final-scores"), state.scores, roster());
+    renderScoreChart(el("score-chart"), state.scoreHistory, state.scores, roster());
+  }
+
+  if (podiumJoue) return;
+  podiumJoue = true;
+  const equipes = state.scores.equipes ?? [];
+  const classement = equipes.length > 0
+    ? equipes.map((e) => ({ id: e.teamId, nom: e.nom, score: e.score }))
+    : state.scores.joueurs.map((j) => ({ id: j.playerId, nom: j.nom, score: j.score }));
+  // Écran rechargé alors que les titres défilent déjà : le podium est passé.
+  if (classement.length === 0 || state.titreIndexAffiche >= 0) return;
+
+  const ecran = el("screen-ended");
+  ecran.classList.add("screen--podium");
+  const fermer = jouerPodium({
+    conteneur: el("podium"),
+    classement,
+    roster: roster(),
+    onFini: () => {
+      ecran.classList.remove("screen--podium");
+      tracerCourbes(el("score-chart"));
+    },
+  });
+  arreterPodium = () => {
+    fermer();
+    ecran.classList.remove("screen--podium");
+  };
 }
 
 // Badge « Rejoindre » en coin d'écran, partout sauf là où le code est déjà affiché en grand.
@@ -562,6 +665,7 @@ function render() {
   document.body.classList.toggle("en-pause", state.paused);
   renderJoinBadge();
   if (state.screen !== "bonus-stake") clePaliersAffiches = null;
+  arreterMisesEnSceneHorsEcran();
 
   switch (state.screen) {
     case "lobby":
@@ -575,7 +679,7 @@ function render() {
 
     case "serie-intro":
       el("serie-intro-lettre").textContent = state.serieIntro?.lettre ? `Série ${state.serieIntro.lettre}` : "";
-      el("serie-intro-theme").textContent = state.serieIntro?.theme ?? "";
+      renderThemeSerie();
       showScreen("screen-serie-intro");
       stopLocalTimer(null);
       break;
@@ -599,7 +703,7 @@ function render() {
       el("reveal-title").textContent = revealCible.titre;
       el("reveal-artist").textContent = revealCible.sousTitre;
       afficherCover(el("reveal-cover"), el("reveal-cover-placeholder"), state.reveal?.coverPath);
-      renderResultBadges(el("reveal-results"), state.reveal?.resultats ?? [], state.players);
+      renderRevelation("reveal-cover", "reveal-title", "reveal-results");
       showScreen("screen-round-ended");
       stopLocalTimer(null);
       break;
@@ -640,17 +744,14 @@ function render() {
       el("bonus-reveal-title").textContent = bonusRevealCible.titre;
       el("bonus-reveal-artist").textContent = bonusRevealCible.sousTitre;
       afficherCover(el("bonus-reveal-cover"), el("bonus-reveal-cover-placeholder"), state.reveal?.coverPath);
-      renderResultBadges(el("bonus-reveal-results"), state.reveal?.resultats ?? [], state.players);
+      renderRevelation("bonus-reveal-cover", "bonus-reveal-title", "bonus-reveal-results");
       showScreen("screen-bonus-result");
       stopLocalTimer(null);
       break;
     }
 
     case "ended":
-      if (state.scores) {
-        renderScoreList(el("final-scores"), state.scores, roster());
-        renderScoreChart(el("score-chart"), state.scoreHistory, state.scores, roster());
-      }
+      renderFinDePartie();
       renderTitrePanel(
         {
           panel: el("titre-panel"),
@@ -663,6 +764,10 @@ function render() {
         state.titreIndexAffiche,
         roster()
       );
+      if (state.titreIndexAffiche !== titreAnime) {
+        titreAnime = state.titreIndexAffiche;
+        if (titreAnime >= 0) jouerTitre(el("titre-panel"), el("titre-joueurs"));
+      }
       showScreen("screen-ended");
       stopLocalTimer(null);
       break;
@@ -715,9 +820,13 @@ window.addEventListener("message", (event) => {
   if (msg.type === "state") {
     appliquerEtat(msg);
   } else if (msg.type === "leaderboard-show") {
+    arreterTableau?.();
     renderScoreList(el("leaderboard-scores"), msg.scores, roster());
-    el("leaderboard-overlay").classList.remove("hidden");
+    el("leaderboard-overlay").classList.remove("hidden"); // visible avant l'animation, qui mesure les lignes
+    arreterTableau = jouerTableauGeneral(el("leaderboard-scores"), pointPrecedent(msg.scores));
   } else if (msg.type === "leaderboard-hide") {
+    arreterTableau?.();
+    arreterTableau = null;
     el("leaderboard-overlay").classList.add("hidden");
   } else if (msg.type === "player-answered") {
     // Ignore un doublon (playerId déjà présent) plutôt que de le pousser deux fois — un seul
@@ -746,14 +855,15 @@ window.addEventListener("message", (event) => {
 // V2, section 12.7 — annonce transitoire, jamais l'effet ni la cible révélée. Un nouvel appel
 // pendant l'affichage relance le délai plutôt que d'empiler les bannières (un seul joker à la
 // fois est réaliste, mais reste robuste si deux joueurs l'utilisent coup sur coup).
-const DUREE_BANNIERE_JOKER_MS = 3000;
+const DUREE_BANNIERE_JOKER_MS = 3200;
 let jokerBannerTimeoutId = null;
 
 function afficherBanniereJoker(playerId) {
   const nom = (roster().joueurs ?? []).find((j) => j.playerId === playerId)?.nom ?? "Un joueur";
   const banner = el("joker-banner");
-  banner.innerHTML = `${iconeSvg("etincelle")} ${escapeHtml(nom)} sort son joker`;
+  banner.innerHTML = `<span class="joker-banner__carte" aria-hidden="true">${iconeSvg("etincelle")}</span><span>${escapeHtml(nom)}<small>sort son joker</small></span>`;
   banner.classList.remove("hidden");
+  jouerJoker(banner, DUREE_BANNIERE_JOKER_MS);
   if (jokerBannerTimeoutId) clearTimeout(jokerBannerTimeoutId);
   jokerBannerTimeoutId = setTimeout(() => {
     banner.classList.add("hidden");

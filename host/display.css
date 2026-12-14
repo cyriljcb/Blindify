@@ -828,8 +828,6 @@ body.en-pause .screen--bonus-stake * { animation-play-state: paused !important; 
   font-family: var(--font-display); font-size: 1.5rem; line-height: 1;
   border-radius: 50%; visibility: hidden;
 }
-.lobby-vote--curseur { background: var(--mustard); border-color: var(--ink); transform: scale(1.04); box-shadow: 3px 3px 0 var(--ink); }
-.lobby-vote--curseur .lobby-vote__theme, .lobby-vote--curseur b { color: var(--ink-on-accent, #111); }
 .lobby-vote--retenu { background: var(--surface); border-color: var(--ink); box-shadow: 4px 4px 0 var(--coral); }
 .lobby-vote--retenu .lobby-vote__serie { visibility: visible; background: var(--coral); color: #fff; border: 2px solid var(--ink); }
 .lobby-vote--tampon .lobby-vote__serie { animation: serie-tampon 420ms cubic-bezier(.3, 1.6, .5, 1) both; }
@@ -848,3 +846,209 @@ body.en-pause .screen--bonus-stake * { animation-play-state: paused !important; 
 @media (prefers-reduced-motion: reduce) {
   .lobby-vote, .lobby-vote--tampon, .lobby-vote--tampon .lobby-vote__serie { animation: none; transition: none; }
 }
+
+/* ==========================================================================
+   Mises en scène (2026-12-14) — voir display-animations.js. Les mouvements sont en JS (Web Animations
+   API), ici seulement l'apparence au repos.
+   ========================================================================== */
+
+/* ----- Tirage des thèmes en plein écran ----- */
+
+.tirage {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1.5rem, 5vh, 3.5rem);
+  overflow: hidden;
+  background: var(--bg);
+}
+.tirage__titre {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(3rem, 7vw, 6rem);
+  line-height: 1;
+  text-transform: uppercase;
+  text-shadow: 6px 6px 0 var(--coral);
+}
+.tirage__fenetre {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  padding: 1.8rem 0;
+  border-block: 4px solid var(--ink);
+  background: var(--surface);
+  transition: opacity 300ms;
+}
+.tirage--complet .tirage__fenetre { opacity: 0.2; }
+.tirage__bande { position: relative; display: flex; gap: 1.2rem; width: max-content; min-height: 8rem; }
+.tirage__repere {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 1.3rem);
+  border: 1.3rem solid transparent;
+  border-top-color: var(--ink);
+  border-bottom: 0;
+}
+.tirage-carte {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 0.5rem;
+  border: 4px solid var(--ink);
+  border-radius: var(--radius);
+  font-family: var(--font-display);
+  line-height: 1.1;
+  text-align: center;
+  text-transform: uppercase;
+}
+.tirage__bande .tirage-carte { flex: none; width: 17rem; height: 8rem; font-size: 2rem; transition: scale 200ms; }
+.tirage__bande .tirage-carte--gagnante { scale: 1.12; box-shadow: 0 0 0 6px var(--ink); }
+.tirage-carte--0 { background: var(--coral); color: var(--ink); }
+.tirage-carte--1 { background: var(--cobalt); color: var(--ink); }
+.tirage-carte--2 { background: var(--mustard); color: var(--bg); }
+.tirage-carte--3 { background: var(--good); color: var(--bg); }
+.tirage__programme {
+  position: relative; /* au-dessus de la roulette pendant l'envol des cartes */
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  max-width: 92vw;
+}
+.tirage__programme li { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; }
+.tirage__programme b { font-family: var(--font-display); font-weight: 400; font-size: 1.8rem; }
+.tirage__place {
+  display: block;
+  box-sizing: border-box;
+  width: 11rem;
+  height: 5.2rem;
+  border: 3px dashed var(--ink-dim);
+  border-radius: var(--radius);
+}
+.tirage__place .tirage-carte { width: 11rem; height: 5.2rem; margin: -3px; font-size: 1.3rem; }
+
+/* ----- Annonce de série : rouleau de la machine à sous ----- */
+
+.serie-intro-theme--display { font-size: clamp(2rem, 4vw, 3.4rem); color: var(--ink); }
+.serie-intro-theme--tire { color: var(--mustard); }
+.rouleau { display: block; height: 1.4em; line-height: 1.4; overflow: hidden; }
+.rouleau__bande { display: block; }
+.rouleau__bande > span { display: block; height: 1.4em; white-space: nowrap; }
+
+/* ----- Tableau général ----- */
+
+.score-list--display li { position: relative; transition: border-color 300ms, box-shadow 300ms; }
+.score-list--en-cours li:nth-child(n) { border-color: var(--ink); box-shadow: none; }
+.player-row .score-ecart { flex: none; font-family: var(--font-mono); font-size: 1rem; font-weight: 700; }
+.score-ecart--monte { color: var(--good); }
+.score-ecart--baisse { color: var(--coral); }
+
+/* ----- Podium et confettis ----- */
+
+.screen--podium > :not(h2):not(.podium) { display: none; }
+.podium { width: 100%; }
+.podium__marches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1rem;
+  min-height: 62vh;
+}
+.podium__marche { flex: 0 1 18rem; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.8rem; }
+.podium__occupants { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; max-width: 100%; }
+.podium__avatars { display: flex; gap: 0.3rem; }
+.podium__avatars .avatar { width: 4rem; height: 4rem; font-size: 1.8rem; }
+.podium__marche--1 .avatar { width: 5.5rem; height: 5.5rem; font-size: 2.5rem; }
+.podium__nom { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.6rem; font-weight: 700; }
+.podium__score { font-family: var(--font-mono); font-size: 1.3rem; color: var(--ink-dim); }
+.podium__bloc {
+  box-sizing: border-box;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--ink);
+  border-radius: var(--radius) var(--radius) 0 0;
+  font-family: var(--font-display);
+  font-size: 4.5rem;
+  line-height: 1;
+  color: var(--bg);
+  transform-origin: bottom;
+}
+.podium__marche--1 .podium__bloc { height: 32vh; background: var(--mustard); }
+.podium__marche--2 .podium__bloc { height: 22vh; background: var(--ink-dim); }
+.podium__marche--3 .podium__bloc { height: 14vh; background: var(--coral); }
+
+.confettis { position: fixed; inset: 0; z-index: 30; overflow: hidden; pointer-events: none; }
+.confettis i { position: absolute; top: 0; width: 0.8rem; height: 1.3rem; }
+
+/* ----- Révélation : dos de la pochette, identique à la pochette mystère de la question ----- */
+
+.cover-frame { position: relative; }
+.cover-dos { position: absolute; inset: 0; display: flex; justify-content: center; box-sizing: border-box; }
+
+/* ----- Joker : carte à jouer + nom ----- */
+
+.joker-banner {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font-size: 1.8rem;
+  line-height: 1.1;
+  text-align: left;
+  pointer-events: none;
+}
+.joker-banner small { display: block; font-size: 1.1rem; }
+.joker-banner__carte {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3.4rem;
+  height: 4.8rem;
+  border: 3px solid #241d05;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--coral);
+  font-size: 2.2rem;
+  rotate: -8deg;
+}
+
+/* ----- Titres de fin de partie : au centre de l'écran, par-dessus le classement. Sous le graphique, ils
+   sortaient de l'écran d'une TV. ----- */
+
+.display-body .titre-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 16;
+  margin: auto;
+  width: min(48rem, 85vw);
+  height: fit-content;
+  box-sizing: border-box;
+  padding: 2.5rem 2rem;
+  font-size: 1.5rem;
+  box-shadow: 8px 8px 0 var(--coral), 0 0 0 200vmax rgba(6, 5, 8, 0.8);
+}
+.display-body .titre-panel h3 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(3rem, 6vw, 5rem);
+  line-height: 1.05;
+  text-transform: uppercase;
+  color: var(--mustard);
+}
+.display-body .titre-panel__compteur { font-size: 1.1rem; }
+.display-body .titre-panel__joueurs { margin-bottom: 0; font-size: 2.4rem; }
+
+/* Joueurs du lobby côte à côte : en colonne, ils sortaient de l'écran d'une TV dès le troisième (et leur
+   animation d'arrivée avec). */
+.player-list--display { flex-direction: row; flex-wrap: wrap; justify-content: center; }

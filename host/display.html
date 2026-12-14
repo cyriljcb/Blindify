@@ -60,6 +60,9 @@
       <button id="btn-launch-from-display">Lancer le blindtest</button>
     </section>
 
+    <!-- Tirage des thèmes votés en plein écran, par-dessus le lobby (display-animations.js:jouerTirage). -->
+    <div id="tirage" class="tirage hidden"></div>
+
     <!-- Annonce de série (retour utilisateur), avant le premier round de chaque série. -->
     <section id="screen-serie-intro" class="screen hidden">
       <p class="waiting-text">Prochaine série</p>
@@ -168,6 +171,8 @@
 
     <section id="screen-ended" class="screen hidden">
       <h2>Partie terminée</h2>
+      <!-- Seul à l'écran les premières secondes, puis le classement complet (display-animations.js:jouerPodium). -->
+      <div id="podium" class="podium hidden"></div>
       <ol id="final-scores" class="score-list score-list--final score-list--display"></ol>
       <h3>Qui menait quand</h3>
       <div id="score-chart" class="score-chart"></div>

@@ -28,6 +28,12 @@ class _EndedScreenState extends State<EndedScreen> {
   /// DUREE_AFFICHAGE_TITRE_MS) pendant que le téléphone les montrait tous d'un coup — même rythme ici,
   /// dans le même ordre (celui du serveur), pour ne pas gâcher la remise des titres.
   static const _dureeParTitre = Duration(milliseconds: 4000);
+
+  /// Le podium se dévoile d'abord sur la TV : le classement reste masqué ici pendant ce temps. Même
+  /// valeur que DUREE_PODIUM_MS (host/main.js et host/display-animations.js).
+  static const _dureePodium = Duration(milliseconds: 8000);
+  Timer? _minuteurPodium;
+  bool _podiumPasse = false;
   Timer? _minuteurTitres;
   int _titresVisibles = 1;
 
@@ -37,7 +43,14 @@ class _EndedScreenState extends State<EndedScreen> {
     // Fin de partie = toujours une occasion de fête, contrairement à un round classique où
     // seule une bonne réponse déclenche les confettis (voir RoundEndedScreen) — pas de condition
     // ici, tout le monde a fini la partie.
-    _confetti = ConfettiController(duration: const Duration(milliseconds: 1400))..play();
+    _confetti = ConfettiController(duration: const Duration(milliseconds: 1400));
+    _minuteurPodium = Timer(_dureePodium, _devoilerClassement);
+  }
+
+  void _devoilerClassement() {
+    if (!mounted) return;
+    setState(() => _podiumPasse = true);
+    _confetti.play();
     _minuteurTitres = Timer.periodic(_dureeParTitre, (t) {
       if (!mounted) return;
       final total = context.read<GameConnection>().finalTitres.length;
@@ -51,6 +64,7 @@ class _EndedScreenState extends State<EndedScreen> {
 
   @override
   void dispose() {
+    _minuteurPodium?.cancel();
     _minuteurTitres?.cancel();
     _confetti.dispose();
     super.dispose();
@@ -64,6 +78,7 @@ class _EndedScreenState extends State<EndedScreen> {
     if (scores == null) {
       return const Center(child: Text('Partie terminée.'));
     }
+    if (!_podiumPasse) return const _AttentePodium();
 
     final joueurs = [...scores.joueurs]..sort((a, b) => b.score.compareTo(a.score));
     final equipes = scores.equipes == null || scores.equipes!.isEmpty
@@ -204,6 +219,32 @@ class _EndedScreenState extends State<EndedScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Pendant le podium de la TV : rien ici ne doit dévoiler le gagnant.
+class _AttentePodium extends StatelessWidget {
+  const _AttentePodium();
+
+  @override
+  Widget build(BuildContext context) {
+    return GameCard(
+      accentColor: BlindifyColors.mustard,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.emoji_events_rounded, size: 72, color: BlindifyColors.mustard)
+                .animate()
+                .scale(begin: Offset.zero, duration: BlindifyMotion.slow, curve: BlindifyMotion.bounce),
+            const SizedBox(height: 16),
+            Text('Partie terminée', style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Text('Le podium, c\'est sur l\'écran !', style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -24,8 +24,12 @@ export function avatarHtml(id, nom, rang, roster) {
 export function renderScoreList(container, dto, roster, { medailles = false } = {}) {
   container.innerHTML = "";
 
-  const ligne = (id, nom, score, rang) => {
+  const ligne = (groupe, id, nom, score, rang) => {
     const li = document.createElement("li");
+    // Repères de l'animation du tableau général (display-animations.js:jouerTableauGeneral).
+    li.dataset.groupe = groupe;
+    li.dataset.id = id;
+    li.dataset.score = score;
     li.innerHTML = `
       <div class="player-row">${avatarHtml(id, nom, medailles ? rang : undefined, roster)}<span>${escapeHtml(nom)}</span></div>
       <span>${score}</span>
@@ -45,10 +49,10 @@ export function renderScoreList(container, dto, roster, { medailles = false } = 
   // en premier, les joueurs ensuite à titre de détail.
   if (equipes) {
     container.appendChild(titre("Équipes"));
-    equipes.forEach((eq) => container.appendChild(ligne(eq.teamId, eq.nom, eq.score, rangAvecEgalites(equipes, eq.score))));
+    equipes.forEach((eq) => container.appendChild(ligne("equipes", eq.teamId, eq.nom, eq.score, rangAvecEgalites(equipes, eq.score))));
     container.appendChild(titre("Joueurs"));
   }
-  joueurs.forEach((j) => container.appendChild(ligne(j.playerId, j.nom, j.score, rangAvecEgalites(joueurs, j.score))));
+  joueurs.forEach((j) => container.appendChild(ligne("joueurs", j.playerId, j.nom, j.score, rangAvecEgalites(joueurs, j.score))));
 }
 
 // Rang 0-indexé avec ex æquo (review fonctionnelle 2026-12-12) : nombre de scores strictement

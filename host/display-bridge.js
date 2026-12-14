@@ -8,6 +8,7 @@
 // des moments de reveal explicitement voulus — tableau général, fin de partie).
 
 import { timerEndAtCourant, timerDurationMsCourante } from "./timers.js";
+import { libelleTheme } from "./shared/format.js";
 
 const el = (id) => document.getElementById(id);
 const displayIndicatorEl = el("display-indicator");
@@ -61,7 +62,12 @@ export function syncDisplay(state) {
     scores: state.currentScoresInfo,
     titres: state.currentTitresInfo,
     titreIndexAffiche: state.titreIndexAffiche,
-    serieIntro: state.currentSerieIntroInfo,
+    // defilement : thèmes cochés par le host, pour la machine à sous de l'annonce de série. Vide si les
+    // thèmes viennent du vote : le tirage du lobby les a déjà dévoilés.
+    serieIntro: {
+      ...state.currentSerieIntroInfo,
+      defilement: state.votesThemes?.themesRetenus ? [] : state.themesVivier.map((t) => libelleTheme([t])),
+    },
     // Uniquement pertinent (et présent) au moment du GameEnded — voir renderScoreChart, partagé
     // avec l'écran public pour un rendu identique du graphique.
     scoreHistory: state.scoreHistory,

@@ -34,6 +34,9 @@ export const state = {
   // après reconnexion concerne toujours la même question (main.js:appliquerSnapshot).
   questionIdCourante: null,
   tagsDisponibles: [], // thèmes connus du catalogue (GET /api/tags), pour les cases à cocher
+  // Thèmes cochés à la dernière configuration validée (vide : aléatoire ou vote) — uniquement pour la
+  // mise en scène de l'annonce de série. Perdu au rechargement : le thème s'affiche alors sans défiler.
+  themesVivier: [],
   // Thèmes réellement assignés à chaque série (index -> liste de tags), reçus série par série via
   // l'événement SerieAnnoncee (le serveur calcule désormais la répartition — voir
   // docs/refactor-decisions.md section 1) plutôt que précalculés côté client à la configuration.

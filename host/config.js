@@ -189,6 +189,7 @@ el("btn-configurer-partie").addEventListener("click", async () => {
     await invoke.configurerPartie(payload);
     state.nombreRoundsParSerie = payload.nombreRoundsClassiques;
     state.nombreSeriesTotal = payload.nombreSeries;
+    state.themesVivier = payload.themesVivier;
     // Les thèmes réellement assignés à chaque série ne sont plus connus ici (calculés côté serveur,
     // voir SeriesPlanner) — appris série par série via l'événement SerieAnnoncee, voir handlers.js.
     state.tagsParSerieCourante = [];

@@ -552,12 +552,14 @@ el("btn-start-serie").addEventListener("click", demarrerRoundApresIntro);
 // ~4 s/titre, interruptible par le host via btn-titre-suivant (avance immédiatement le décompte).
 
 const DUREE_AFFICHAGE_TITRE_MS = 4000;
+// Le podium occupe d'abord l'écran public. Doit rester identique à display-animations.js:DUREE_PODIUM_MS
+// et à app/lib/screens/ended_screen.dart:_dureePodium.
+const DUREE_PODIUM_MS = 8000;
 
 function demarrerDefilementTitres() {
   if (!state.currentTitresInfo || state.currentTitresInfo.length === 0) return;
-  state.titreIndexAffiche = 0;
-  notify();
-  programmerTitreSuivant();
+  // titreIndexAffiche vaut -1 (posé par onGameEnded) : avancerTitre montre le premier titre.
+  timers.minuteurAnnulable("titre-suivant", DUREE_PODIUM_MS, avancerTitre);
 }
 
 function programmerTitreSuivant() {

@@ -15,9 +15,16 @@ import '../widgets/serie_badge.dart';
 class SerieIntroScreen extends StatelessWidget {
   const SerieIntroScreen({super.key});
 
+  /// La TV fait défiler les thèmes avant de dévoiler le bon — même valeur que
+  /// host/display-animations.js:DUREE_MACHINE_A_SOUS_MS, pour ne pas l'annoncer avant elle.
+  static const _delaiThemeSurprise = Duration(milliseconds: 2200);
+
   @override
   Widget build(BuildContext context) {
-    final serieIntro = context.watch<GameConnection>().serieIntro;
+    final game = context.watch<GameConnection>();
+    final serieIntro = game.serieIntro;
+    // Thèmes votés : déjà dévoilés par le tirage du lobby, aucun suspense à ménager.
+    final surprise = (serieIntro?.tags.isNotEmpty ?? false) && game.votesDecompte?.themesRetenus == null;
 
     return GameCard(
       child: Column(
@@ -38,7 +45,7 @@ class SerieIntroScreen extends StatelessWidget {
             serieIntro != null ? libelleTheme(serieIntro.tags) : '',
             style: Theme.of(context).textTheme.titleMedium,
             textAlign: TextAlign.center,
-          ).animate().fadeIn(delay: 300.ms, duration: BlindifyMotion.normal).slideY(begin: 0.3),
+          ).animate().fadeIn(delay: surprise ? _delaiThemeSurprise : 300.ms, duration: BlindifyMotion.normal).slideY(begin: 0.3),
           // Refonte UI (lot 3) : écart avec le joueur devant (si activé pour la partie).
           const SizedBox(height: 24),
           const CarteEcart(),

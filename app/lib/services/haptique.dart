@@ -31,6 +31,9 @@ class Haptique {
     await HapticFeedback.lightImpact();
   }
 
+  /// Un thème voté par ce joueur vient d'être tiré.
+  static void themeTire() => HapticFeedback.heavyImpact();
+
   /// Impulsion forte unique quand le chrono passe au rouge sans réponse envoyée (même seuil que
   /// TimerBar : 15 % du temps restant).
   static void alerte() => HapticFeedback.heavyImpact();
